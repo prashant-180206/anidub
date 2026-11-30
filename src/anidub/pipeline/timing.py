@@ -102,14 +102,21 @@ def fit_to_slots(
     config: dict[str, Any],
     tts_result: TTSResult,
 ) -> TimingResult:
-    """Fit each generated line to its subtitle slot and build the dub track."""
+    """Fit each generated line to its subtitle slot and build the dub track.
+
+    Lines are sped up as needed, then trimmed to ``slot + max_overrun_ms`` with a
+    short fade so overlapping speech never stacks up on the timeline.
+    """
     directory = Path(workspace) / "tts"
     directory.mkdir(parents=True, exist_ok=True)
     warnings: list[str] = []
     min_speed = float(get(config, "timing.min_speed", 0.82))
-    max_speed = float(get(config, "timing.max_speed", 1.22))
+    max_speed = float(get(config, "timing.max_speed", 1.6))
+    max_overrun_s = float(get(config, "timing.max_overrun_ms", 150)) / 1000.0
+    crossfade_s = float(get(config, "timing.crossfade_ms", 20)) / 1000.0
     sample_rate = int(get(config, "tts.sample_rate_hz", 24000))
-    fitted: dict[int, Path] = {}
+    fade_samples = max(1, int(crossfade_s * sample_rate))
+    fitted: dict[int, np.ndarray] = {}
 
     for line in lines:
         source = tts_result.paths.get(line.id)
@@ -128,34 +135,57 @@ def fit_to_slots(
 
         try:
             stretch_audio(source, target, speed)
+            audio, file_rate = sf.read(str(target), dtype="float32")
+            if audio.ndim > 1:
+                audio = audio.mean(axis=1)
+            audio = resample_audio(audio, int(file_rate), sample_rate)
         except Exception as exc:  # noqa: BLE001 - keep the unstretched line
             warnings.append(f"Stretch failed for line {line.id}: {exc}")
+            audio, file_rate = sf.read(str(source), dtype="float32")
+            if audio.ndim > 1:
+                audio = audio.mean(axis=1)
+            audio = resample_audio(audio, int(file_rate), sample_rate)
             target = source
 
-        fitted_info = sf.info(str(target))
-        rendered_duration = fitted_info.frames / float(fitted_info.samplerate)
+        limit = max(1, round((slot + max_overrun_s) * sample_rate))
+        if len(audio) > limit:
+            audio = audio[:limit].copy()
+            fade_start = max(0, limit - fade_samples)
+            count = len(audio) - fade_start
+            if count > 0:
+                audio[fade_start:] *= np.linspace(1.0, 0.0, count, dtype=np.float32)
+            warnings.append(
+                f"Line {line.id} trimmed to slot after {speed:.2f}x stretch."
+            )
+            sf.write(str(target), audio, sample_rate)
+
+        rendered_duration = len(audio) / sample_rate
         line.dub_start = round(line.start, 3)
         line.dub_end = round(line.start + rendered_duration, 3)
         line.drift_ms = round((rendered_duration - slot) * 1000, 1)
         line.meta["stretch_factor"] = round(speed, 4)
         line.meta["voice_id"] = line.voice_id
-        fitted[line.id] = target
+        fitted[line.id] = audio
 
     dub_path: Path | None = None
     if fitted:
-        timeline_end = max((line.end for line in lines), default=0.0) + 0.25
+        timeline_end = max(
+            (max(line.end, line.dub_end or 0.0) for line in lines), default=0.0
+        ) + 0.25
         buffer = np.zeros(int(timeline_end * sample_rate) + 1, dtype=np.float32)
         for line in lines:
-            path = fitted.get(line.id)
-            if path is None:
+            audio = fitted.get(line.id)
+            if audio is None:
                 continue
-            audio, file_rate = sf.read(str(path), dtype="float32")
-            if audio.ndim > 1:
-                audio = audio.mean(axis=1)
-            audio = resample_audio(audio, int(file_rate), sample_rate)
             start = max(0, round(line.start * sample_rate))
             end = min(len(buffer), start + len(audio))
-            buffer[start:end] += audio[: end - start]
+            segment = audio[: end - start].copy()
+            existing = buffer[start:end].copy()
+            overlap = min(fade_samples, len(segment))
+            if overlap > 1 and float(np.max(np.abs(existing[:overlap]))) > 1e-6:
+                segment[:overlap] *= np.linspace(0.0, 1.0, overlap, dtype=np.float32)
+                existing[:overlap] *= np.linspace(1.0, 0.0, overlap, dtype=np.float32)
+            buffer[start:end] = existing + segment
 
         peak = float(np.max(np.abs(buffer))) if buffer.size else 0.0
         if peak > 0.99:

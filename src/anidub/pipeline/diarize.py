@@ -15,6 +15,7 @@ from typing import Any
 from anidub.config import get
 from anidub.models import Word
 from anidub.utils.cache import read_json
+from anidub.utils.download import model_download
 
 
 @dataclass(slots=True)
@@ -117,9 +118,10 @@ def _run_pyannote(
         raise RuntimeError(f"{token_env} is not set")
 
     model = str(
-        get(config, "diarization.model", "pyannote/speaker-diarization-community-1")
+        get(config, "diarization.model", "pyannote/speaker-diarization-community-1", )
     )
-    pipeline = Pipeline.from_pretrained(model, token=token)
+    with model_download("Diarization model", model, "~100 MB"):
+        pipeline = Pipeline.from_pretrained(model, token=token)
     if pipeline is None:
         raise RuntimeError(f"Could not load pyannote model: {model}")
 
@@ -136,10 +138,22 @@ def _run_pyannote(
             if value is not None:
                 kwargs[key] = int(value)
 
+    # pyannote 4.x uses torchcodec to read file paths. Its native library often
+    # fails to load on Windows, so decode with soundfile and pass a waveform.
     try:
+        import soundfile as sf
+        import torch
+
+        audio, sample_rate = sf.read(str(input_wav), dtype="float32")
+        if audio.ndim > 1:
+            audio = audio.mean(axis=1)
+        waveform = {
+            "waveform": torch.from_numpy(audio).unsqueeze(0),
+            "sample_rate": int(sample_rate),
+        }
+        output = pipeline(waveform, **kwargs)
+    except (ImportError, RuntimeError, OSError, TypeError):
         output = pipeline(str(input_wav), **kwargs)
-    except TypeError:
-        output = pipeline({"audio": str(input_wav)}, **kwargs)
 
     iterator = getattr(output, "speaker_diarization", None)
     if iterator is None:

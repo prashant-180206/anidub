@@ -40,19 +40,50 @@ uv run ruff check src tests
 uv sync --extra asr            # faster-whisper (CPU int8 word timestamps)
 uv sync --extra separate       # audio-separator / ONNX MDX-Net Voc_FT
 uv sync --extra diarize        # pyannote community-1 (needs HF_TOKEN)
-uv sync --extra translate      # transformers + IndicTrans2 + IndicTransToolkit
-uv sync --extra transliterate  # IndicXlit (optional romanizer)
+uv sync --extra translate      # transformers + IndicTrans2 (Windows-safe)
+uv sync --extra transliterate  # indic-transliteration Roman output
 uv sync --extra tts            # Kokoro preset voices
 uv sync --extra ui             # Gradio reviewer
 uv sync --extra align          # optional WhisperX alignment (unused by default)
 uv sync --extra separate-demucs # optional Demucs fallback (unused by default)
 ```
 
-Install everything with `uv sync --all-extras`, or just the Phase 1 stack:
+Two extras are opt-in because their C extensions need a full Windows SDK:
+
+```powershell
+uv sync --extra translate-toolkit        # IndicTransToolkit preprocessor
+uv sync --extra transliterate-ai4bharat   # IndicXlit romanizer (pulls fairseq)
+```
+
+The default translation path uses the tokenizer bundled with IndicTrans2 and `indic-transliteration`, so neither is required on Windows.
+
+Install everything with `uv sync --all-extras` (Linux only), or just the Phase 1 stack:
 
 ```powershell
 uv sync --extra dev --extra audio --extra asr --extra separate --extra diarize
 ```
+
+## Hugging Face token
+
+Diarization uses a gated model, so it needs a Hugging Face token with read access.
+
+1. Copy `.env.example` to `.env` in the project root (`C:\Dev\Projects\Anidub\.env`).
+2. Replace `hf_your_token_here` with your token from https://huggingface.co/settings/tokens.
+3. Run `uv run anidub check-env` — it should show `HF_TOKEN: hf_...xxxx (from .env)`.
+
+The token is loaded automatically by `python-dotenv` on import. Existing environment variables take precedence over `.env`. Without a token, diarization falls back to `UNKNOWN` speaker labels or `manual_turns`; the rest of the pipeline still works.
+
+## Model download progress
+
+First runs download model weights. Each stage prints a labelled line before loading, for example:
+
+```text
+↓ Loading Translation model (IndicTrans2): ai4bharat/indictrans2-en-indic-dist-200M (~1 GB)
+  First run downloads weights; byte progress is shown below. Retries are automatic.
++ Translation model (IndicTrans2) ready in 42.3s
+```
+
+Byte-level tqdm progress bars are forced on even when output is redirected to a log. `hf-xet` is installed by default to speed up large Hugging Face downloads and make them resumable.
 
 ## System tools
 
@@ -90,6 +121,9 @@ uv run anidub run tests/fixtures/jfk.flac --episode full-jfk --force
 
 # Download models ahead of time
 uv run anidub prefetch-models
+
+# Process every clip in a directory
+uv run anidub batch work/inputs --phases 1,2,3,4
 
 # Edit lines, speakers, and timings
 uv run anidub review --episode full-jfk

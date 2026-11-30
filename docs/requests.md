@@ -29,10 +29,15 @@ uv run anidub run work/inputs/sample.mp4 --episode sample-01 --phases 1,2,3,4
 # Force all stages to recompute instead of using cached artifacts
 uv run anidub run work/inputs/sample.mp4 --episode sample-01 --force
 
+# Process every clip in a directory
+uv run anidub batch work/inputs --phases 1,2,3,4
+
 # Download models and edit an episode
 uv run anidub prefetch-models
 uv run anidub review --episode sample-01
 ```
+
+`anidub batch` writes `work/episodes/batch_summary.json` with per-clip results and failures.
 
 Outputs in `work/episodes/<id>/` depend on `pipeline.phases`:
 

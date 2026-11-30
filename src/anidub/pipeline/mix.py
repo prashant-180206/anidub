@@ -38,6 +38,13 @@ def _has_video(path: str | Path) -> bool:
 def _mix_dub_with_bgm(dub_wav: Path, bg_wav: Path, db: float, target: Path) -> Path:
     dub, rate = sf.read(str(dub_wav), dtype="float32")
     bg, bg_rate = sf.read(str(bg_wav), dtype="float32")
+
+    # Flatten to mono before resampling: np.interp requires 1-D input.
+    if dub.ndim > 1:
+        dub = dub.mean(axis=1)
+    if bg.ndim > 1:
+        bg = bg.mean(axis=1)
+
     if bg_rate != rate:
         count = max(1, round(len(bg) * rate / bg_rate))
         axis_old = np.linspace(0, len(bg) - 1, len(bg))
@@ -45,10 +52,6 @@ def _mix_dub_with_bgm(dub_wav: Path, bg_wav: Path, db: float, target: Path) -> P
         bg = np.interp(axis_new, axis_old, bg).astype(np.float32)
 
     length = max(len(dub), len(bg))
-    if dub.ndim > 1:
-        dub = dub.mean(axis=1)
-    if bg.ndim > 1:
-        bg = bg.mean(axis=1)
     dub = np.pad(dub, (0, max(0, length - len(dub))))
     bg = np.pad(bg, (0, max(0, length - len(bg))))[:length]
     mixed = dub[:length] + bg * (10 ** (db / 20))

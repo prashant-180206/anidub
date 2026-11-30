@@ -140,9 +140,9 @@ Acceptance: watchable `final.mp4` plus editable SRT/ASS/JSON.
 
 Enable phases with `pipeline.phases` in `configs/default.yaml` or `--phases 1,2,3,4`.
 
-### Phase 5 — Scale-up (next)
+### Phase 5 — Scale-up (batch implemented)
 
-- Batch multiple clips.
+- `anidub batch <dir>` runs the pipeline over every media file and writes a summary.
 - Stronger ASR model if quality demands.
 - More voices and per-show glossaries.
 - Optional Windows-side NPU runner (not planned for v1).

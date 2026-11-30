@@ -13,6 +13,7 @@ from typing import Any
 from anidub.config import get, resolve_path
 from anidub.models import Transcript, Word
 from anidub.utils.cache import read_json
+from anidub.utils.download import model_download
 
 
 def words_from_segments(segments: Iterable[Any]) -> tuple[str, list[Word]]:
@@ -78,13 +79,14 @@ def transcribe(
     )
     download_root.mkdir(parents=True, exist_ok=True)
 
-    model = WhisperModel(
-        model_name,
-        device=str(get(config, "asr.device", "cpu")),
-        compute_type=str(get(config, "asr.compute_type", "int8")),
-        cpu_threads=int(get(config, "asr.cpu_threads", 4)),
-        download_root=str(download_root),
-    )
+    with model_download("ASR model", model_name, "~500 MB for small.en"):
+        model = WhisperModel(
+            model_name,
+            device=str(get(config, "asr.device", "cpu")),
+            compute_type=str(get(config, "asr.compute_type", "int8")),
+            cpu_threads=int(get(config, "asr.cpu_threads", 4)),
+            download_root=str(download_root),
+        )
 
     transcribe_kwargs: dict[str, Any] = {
         "language": str(get(config, "asr.language", "en")),

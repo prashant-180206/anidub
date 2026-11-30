@@ -7,6 +7,7 @@ from typing import Any
 
 from anidub.config import get, resolve_path
 from anidub.pipeline.separate import prepend_ffmpeg_to_path
+from anidub.utils.download import model_download
 
 
 def prefetch_phase1(config: dict[str, Any]) -> dict[str, str]:
@@ -26,11 +27,14 @@ def prefetch_phase1(config: dict[str, Any]) -> dict[str, str]:
             model_file_dir=str(model_dir),
             use_soundfile=True,
         )
-        separator.load_model(
-            model_filename=str(
-                get(config, "separation.model_filename", "UVR-MDX-NET-Voc_FT.onnx")
+        with model_download("Separation model", str(
+            get(config, "separation.model_filename", "UVR-MDX-NET-Voc_FT.onnx")
+        ), "~170 MB ONNX"):
+            separator.load_model(
+                model_filename=str(
+                    get(config, "separation.model_filename", "UVR-MDX-NET-Voc_FT.onnx")
+                )
             )
-        )
         results["separation"] = "downloaded"
     except Exception as exc:  # noqa: BLE001 - prefetch is best-effort
         results["separation"] = f"skipped: {exc}"
@@ -42,12 +46,13 @@ def prefetch_phase1(config: dict[str, Any]) -> dict[str, str]:
     try:
         from faster_whisper import WhisperModel
 
-        WhisperModel(
-            str(get(config, "asr.model", "small.en")),
-            device=str(get(config, "asr.device", "cpu")),
-            compute_type=str(get(config, "asr.compute_type", "int8")),
-            download_root=str(download_root),
-        )
+        with model_download("ASR model", str(get(config, "asr.model", "small.en")), "~500 MB"):
+            WhisperModel(
+                str(get(config, "asr.model", "small.en")),
+                device=str(get(config, "asr.device", "cpu")),
+                compute_type=str(get(config, "asr.compute_type", "int8")),
+                download_root=str(download_root),
+            )
         results["asr"] = "downloaded"
     except Exception as exc:  # noqa: BLE001 - prefetch is best-effort
         results["asr"] = f"skipped: {exc}"

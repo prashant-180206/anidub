@@ -16,6 +16,7 @@ import soundfile as sf
 from anidub.config import get
 from anidub.models import Line
 from anidub.utils.cache import ensure_dir, read_json
+from anidub.utils.download import model_download
 
 DEFAULT_VOICE = "hf_alpha"
 
@@ -89,9 +90,10 @@ def synthesize_lines(
             if pipeline is None:
                 from kokoro import KPipeline
 
-                pipeline = KPipeline(
-                    lang_code=str(get(config, "tts.lang_code", "h"))
-                )
+                with model_download("Kokoro voice model", "hexgrad/Kokoro-82M", "~300 MB"):
+                    pipeline = KPipeline(
+                        lang_code=str(get(config, "tts.lang_code", "h"))
+                    )
             chunks = pipeline(
                 text,
                 voice=line.voice_id,

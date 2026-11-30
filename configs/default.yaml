@@ -33,6 +33,8 @@ separation:
   sample_rate_hz: 48000
   mode: duck_bgm                       # remove_bgm | duck_bgm | keep_bgm
   bg_duck_db: -22
+  # If separation fails, keep the source audio as a quiet bed instead of silence.
+  fallback_bgm_from_source: true
   compare_asr_wer: true
   wer_fallback_threshold: 0.35
 
@@ -76,6 +78,10 @@ translation:
   src_lang: eng_Latn
   tgt_lang: hin_Deva
   model: ai4bharat/indictrans2-en-indic-dist-200M
+  # IndicTrans2 is gated - request access on Hugging Face, or leave the fallback
+  # enabled to use Meta's non-gated NLLB model when access is denied.
+  fallback_model: facebook/nllb-200-distilled-600M
+  nllb_tgt_lang: hin_Deva
   backend: onnx                        # onnx | transformers
   batch_size: 8
   context_lines: 1
@@ -133,7 +139,7 @@ tts:
 
 timing:
   min_speed: 0.82
-  max_speed: 1.22
+  max_speed: 1.6
   max_overrun_ms: 150
   drift_correction_every_lines: 20
   crossfade_ms: 20

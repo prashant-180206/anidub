@@ -11,11 +11,13 @@ from __future__ import annotations
 import inspect
 import os
 import shutil
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from anidub.config import get, resolve_path
+from anidub.utils.download import model_download
 
 
 @dataclass(slots=True)
@@ -37,15 +39,32 @@ class SeparationResult:
 
 
 def prepend_ffmpeg_to_path() -> None:
-    """Make the uv-bundled FFmpeg discoverable by audio-separator."""
+    """Make the uv-bundled FFmpeg discoverable under its expected name.
+
+    ``imageio-ffmpeg`` ships a versioned filename (e.g. ``ffmpeg-win64-v4.2.2.exe``),
+    but tools like audio-separator probe for ``ffmpeg``/``ffmpeg.exe`` specifically.
+    A copy with the canonical name is placed in a temp directory on PATH.
+    """
     try:
         import imageio_ffmpeg  # type: ignore[import-not-found]
     except ImportError:
         return
-    directory = str(Path(imageio_ffmpeg.get_ffmpeg_exe()).parent)
+
+    exe = Path(imageio_ffmpeg.get_ffmpeg_exe())
+    directory = exe.parent
+    canonical = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
+    if exe.name.lower() != canonical:
+        shim_dir = Path(tempfile.gettempdir()) / "anidub_ffmpeg"
+        shim_dir.mkdir(parents=True, exist_ok=True)
+        shim = shim_dir / canonical
+        if not shim.exists():
+            shutil.copy2(exe, shim)
+        directory = shim_dir
+
+    directory_text = str(directory)
     current = os.environ.get("PATH", "").split(os.pathsep)
-    if directory not in current:
-        os.environ["PATH"] = directory + os.pathsep + os.environ.get("PATH", "")
+    if directory_text not in current:
+        os.environ["PATH"] = directory_text + os.pathsep + os.environ.get("PATH", "")
 
 
 def pick_stems(outputs: list[Path] | list[str]) -> tuple[Path, Path | None]:
@@ -146,10 +165,23 @@ def separate_dialogue(
         accepted = inspect.signature(Separator.__init__).parameters
         kwargs = {key: value for key, value in desired.items() if key in accepted}
         separator = Separator(**kwargs)
-        separator.load_model(model_filename=model)
+        with model_download("Separation model", model, "~170 MB ONNX"):
+            separator.load_model(model_filename=model)
 
         outputs = separator.separate(str(source))
-        raw_vocals, raw_bgm = pick_stems([str(item) for item in outputs])
+        resolved: list[Path] = []
+        for item in outputs:
+            path = Path(str(item))
+            if not path.is_absolute():
+                candidates = [
+                    directory / path,
+                    model_dir / path.name,
+                    Path.cwd() / path.name,
+                ]
+                path = next((candidate for candidate in candidates if candidate.exists()), candidates[0])
+            resolved.append(path)
+
+        raw_vocals, raw_bgm = pick_stems([str(item) for item in resolved])
         vocals = _copy_to_workspace(raw_vocals, vocals_target)
         bg = _copy_to_workspace(raw_bgm, bg_target) if raw_bgm is not None else None
     except Exception as exc:  # noqa: BLE001 - a failed separation must not block ASR

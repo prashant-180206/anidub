@@ -297,11 +297,24 @@ def run_pipeline(
         else:
             stage_start = time.monotonic()
             final_path = workspace / "final.mp4"
+            source_wav_path = workspace / "source.wav"
+            bg_for_mix = separation.bg
+            if (
+                bg_for_mix is None
+                and get(config, "separation.fallback_bgm_from_source", True)
+                and source_wav_path.exists()
+            ):
+                bg_for_mix = source_wav_path
+                warnings.append(
+                    "No separated BGM stem; using the source audio as a quiet bed "
+                    "(original dialogue may bleed through)."
+                )
+
             if force or not final_path.exists():
                 mix_result = mix_and_mux(
                     input_path,
                     dub_wav,
-                    separation.bg,
+                    bg_for_mix,
                     final_path,
                     config,
                 )

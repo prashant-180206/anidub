@@ -10,6 +10,8 @@ import click
 
 from anidub import __version__
 from anidub.config import load_config
+from anidub.env import ROOT as ENV_ROOT
+from anidub.env import mask_token
 from anidub.pipeline.batch import run_batch
 from anidub.pipeline.ingest import probe_media
 from anidub.pipeline.orchestrator import create_episode_workspace, run_pipeline, stage_table
@@ -36,7 +38,7 @@ def cli() -> None:
 
 @cli.command("check-env")
 def check_env() -> None:
-    """Check WSL tools, Python, uv, and optional dependency groups."""
+    """Check Python, uv, and optional dependency groups."""
     console.rule("[bold cyan]AniDub environment[/bold cyan]")
     status("Python", f"{sys.version.split()[0]} ({sys.executable})", sys.version_info >= (3, 11))
     status("Interpreter matches 3.11", "yes" if sys.version_info[:2] == (3, 11) else "no", sys.version_info[:2] == (3, 11))
@@ -88,8 +90,10 @@ def check_env() -> None:
         "diarize": ("pyannote.audio",),
         "separate": ("audio_separator",),
         "separate-demucs": ("demucs",),
-        "translate": ("transformers", "optimum", "indictrans"),
+        "translate": ("transformers", "optimum"),
+        "translate-toolkit": ("IndicTransToolkit",),
         "transliterate": ("indic_transliteration",),
+        "transliterate-ai4bharat": ("ai4bharat_transliteration",),
         "tts": ("kokoro", "misaki"),
         "ui": ("gradio",),
     }
@@ -98,8 +102,18 @@ def check_env() -> None:
         found = [name for name in modules if module_available(name)]
         status(group, ", ".join(found) if found else "not installed", None)
 
-    token = bool(os.environ.get("HF_TOKEN"))
-    status("HF_TOKEN", "set" if token else "not set (needed for pyannote/IndicF5 gating)", None)
+    token = os.environ.get("HF_TOKEN")
+    token_text = (
+        f"{mask_token(token)} (from .env)"
+        if token and (ENV_ROOT / ".env").exists()
+        else mask_token(token)
+    )
+    status("HF_TOKEN", token_text, bool(token))
+    if not token:
+        console.print(
+            "[yellow]Hint:[/yellow] copy .env.example to .env and set HF_TOKEN "
+            "(needed for gated pyannote diarization models)."
+        )
     status("NPU in v1", "unused - CPU-only inference on Windows and WSL", None)
 
 

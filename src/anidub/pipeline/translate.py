@@ -18,6 +18,7 @@ import yaml
 from anidub.config import get, resolve_path
 from anidub.models import Line
 from anidub.utils.cache import read_json
+from anidub.utils.download import model_download
 
 _ITRANS_FIXES = (
     ("RRi", "ri"),
@@ -140,18 +141,19 @@ def translate_batch(sentences: list[str], config: dict[str, Any]) -> list[str]:
 
     from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
-    processor = None
-    try:
+    with model_download("Translation model (IndicTrans2)", model_name, "~1 GB"):
+        processor = None
         try:
-            from IndicTransToolkit import IndicProcessor, IndicTransTokenizer  # type: ignore[import-not-found]
-        except ImportError:
-            from indictranstoolkit import IndicProcessor, IndicTransTokenizer  # type: ignore[import-not-found,no-redef]
-        tokenizer = IndicTransTokenizer(direction="en-indic")
-        processor = IndicProcessor(inference=True)
-    except Exception:  # noqa: BLE001 - toolkit is optional on Windows
-        tokenizer = AutoTokenizer.from_pretrained(model_name, trust_remote_code=True)
+            try:
+                from IndicTransToolkit import IndicProcessor, IndicTransTokenizer  # type: ignore[import-not-found]
+            except ImportError:
+                from indictranstoolkit import IndicProcessor, IndicTransTokenizer  # type: ignore[import-not-found,no-redef]
+            tokenizer = IndicTransTokenizer(direction="en-indic")
+            processor = IndicProcessor(inference=True)
+        except Exception:  # noqa: BLE001 - toolkit is optional on Windows
+            tokenizer = AutoTokenizer.from_pretrained(model_name, trust_remote_code=True)
 
-    model = AutoModelForSeq2SeqLM.from_pretrained(model_name, trust_remote_code=True)
+        model = AutoModelForSeq2SeqLM.from_pretrained(model_name, trust_remote_code=True)
 
     translated: list[str] = []
     for chunk in _batched(sentences, batch_size):
@@ -177,6 +179,39 @@ def translate_batch(sentences: list[str], config: dict[str, Any]) -> list[str]:
         if processor is not None:
             decoded = processor.postprocess_batch(decoded, lang=tgt_lang)
         translated.extend(decoded)
+    return translated
+
+
+DEFAULT_FALLBACK_MODEL = "facebook/nllb-200-distilled-600M"
+
+
+def translate_with_nllb(
+    sentences: list[str],
+    config: dict[str, Any],
+    model_name: str | None = None,
+) -> list[str]:
+    """Translate with Meta's non-gated NLLB model as a fallback."""
+    name = model_name or str(get(config, "translation.fallback_model", DEFAULT_FALLBACK_MODEL))
+    tgt_lang = str(get(config, "translation.nllb_tgt_lang", "hin_Deva"))
+    batch_size = max(1, int(get(config, "translation.batch_size", 8)))
+
+    from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
+
+    with model_download("Fallback translation model (NLLB)", name, "~2.4 GB"):
+        tokenizer = AutoTokenizer.from_pretrained(name)
+        model = AutoModelForSeq2SeqLM.from_pretrained(name)
+    forced_bos_token_id = tokenizer.convert_tokens_to_ids(tgt_lang)
+
+    translated: list[str] = []
+    for chunk in _batched(sentences, batch_size):
+        inputs = tokenizer(chunk, return_tensors="pt", padding=True, truncation=True)
+        generated = model.generate(
+            **inputs,
+            forced_bos_token_id=forced_bos_token_id,
+            num_beams=5,
+            max_length=256,
+        )
+        translated.extend(tokenizer.batch_decode(generated, skip_special_tokens=True))
     return translated
 
 
@@ -210,15 +245,26 @@ def translate_lines(
 
     hindi: list[str | None] = [None] * len(lines)
     if backend != "none":
+        sources = [apply_glossary(line.text_en, glossary) for line in lines]
         try:
-            sources = [apply_glossary(line.text_en, glossary) for line in lines]
             hindi = translate_batch(sources, config)
         except Exception as exc:  # noqa: BLE001 - translation must not block the pipeline
-            warnings.append(
-                f"IndicTrans2 translation unavailable ({exc}); "
-                "Roman Hinglish subtitles fall back to English."
+            warnings.append(f"IndicTrans2 translation unavailable: {exc}")
+            fallback_model = str(
+                get(config, "translation.fallback_model", DEFAULT_FALLBACK_MODEL)
             )
-            hindi = [None] * len(lines)
+            if fallback_model:
+                try:
+                    hindi = translate_with_nllb(sources, config, fallback_model)
+                    warnings.append(f"Used fallback translation model: {fallback_model}")
+                except Exception as fallback_exc:  # noqa: BLE001
+                    warnings.append(
+                        f"Fallback translation failed ({fallback_exc}); "
+                        "Roman Hinglish subtitles use English text."
+                    )
+                    hindi = [None] * len(lines)
+            else:
+                warnings.append("Roman Hinglish subtitles use English text.")
     else:
         warnings.append("Translation disabled; Roman Hinglish subtitles use English text.")
 
