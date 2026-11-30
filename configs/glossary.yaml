@@ -1,0 +1,20 @@
+# Per-show glossary. Add character names, places, powers, and recurring terms.
+# Keys are matched case-insensitively against the English line before translation.
+names:
+  Naruto: naruto
+  Sasuke: sasuke
+  Sakura: sakura
+  Kakashi: kakashi
+
+terms:
+  chakra: chakra
+  jutsu: jutsu
+  sensei: sensei
+  shinobi: shinobi
+  ramen: ramen
+
+style_notes:
+  - Prefer conversational Roman Hinglish.
+  - Keep common English words in English where natural.
+  - Preserve emotional intensity and short interjections.
+  - Do not invent facts not present in the English line.

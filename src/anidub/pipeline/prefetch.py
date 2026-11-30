@@ -1,0 +1,60 @@
+"""Download Phase 1 model weights so the first real run is predictable."""
+
+from __future__ import annotations
+
+import os
+from typing import Any
+
+from anidub.config import get, resolve_path
+from anidub.pipeline.separate import prepend_ffmpeg_to_path
+
+
+def prefetch_phase1(config: dict[str, Any]) -> dict[str, str]:
+    """Best-effort download of the separation and ASR models."""
+    results: dict[str, str] = {}
+
+    model_dir = resolve_path(
+        str(get(config, "separation.model_dir", ".cache/anidub/models"))
+    )
+    model_dir.mkdir(parents=True, exist_ok=True)
+    prepend_ffmpeg_to_path()
+    try:
+        from audio_separator.separator import Separator
+
+        separator = Separator(
+            output_dir=str(model_dir),
+            model_file_dir=str(model_dir),
+            use_soundfile=True,
+        )
+        separator.load_model(
+            model_filename=str(
+                get(config, "separation.model_filename", "UVR-MDX-NET-Voc_FT.onnx")
+            )
+        )
+        results["separation"] = "downloaded"
+    except Exception as exc:  # noqa: BLE001 - prefetch is best-effort
+        results["separation"] = f"skipped: {exc}"
+
+    download_root = resolve_path(
+        str(get(config, "asr.download_root", ".cache/anidub/whisper"))
+    )
+    download_root.mkdir(parents=True, exist_ok=True)
+    try:
+        from faster_whisper import WhisperModel
+
+        WhisperModel(
+            str(get(config, "asr.model", "small.en")),
+            device=str(get(config, "asr.device", "cpu")),
+            compute_type=str(get(config, "asr.compute_type", "int8")),
+            download_root=str(download_root),
+        )
+        results["asr"] = "downloaded"
+    except Exception as exc:  # noqa: BLE001 - prefetch is best-effort
+        results["asr"] = f"skipped: {exc}"
+
+    token_env = str(get(config, "diarization.token_env", "HF_TOKEN"))
+    if os.environ.get(token_env):
+        results["diarization"] = "downloads on first run via pyannote"
+    else:
+        results["diarization"] = f"skipped: {token_env} not set"
+    return results

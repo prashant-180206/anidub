@@ -1,0 +1,34 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# uv
+uv.lock.bak
+
+# Project artifacts
+work/episodes/*
+!work/episodes/.gitkeep
+*.wav
+*.mp3
+*.mp4
+*.mkv
+*.m4a
+*.flac
+*.srt
+*.ass
+*.vtt
+
+# Models / caches
+models/
+.cache/
+.huggingface/
+.token
+
+# OS
+.DS_Store
+Thumbs.db

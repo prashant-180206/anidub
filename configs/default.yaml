@@ -1,0 +1,152 @@
+# CPU-first defaults for 4-5 minute clips.
+version: 1
+
+# 1 = transcript + speaker lines, 2 = Hinglish subtitles, 3 = preset-voice dub,
+# 4 = final mix. Start with [1] and increase once quality is acceptable.
+pipeline:
+  phases: [1]
+
+project:
+  work_dir: work/episodes
+  cache_dir: .cache/anidub
+
+source:
+  language: en
+  sample_rate_hz: 48000
+  asr_sample_rate_hz: 16000
+
+output:
+  style: roman_hinglish
+  write_devanagari: true
+  write_roman: true
+  formats:
+    srt: true
+    ass: true
+    json: true
+
+separation:
+  enabled: true
+  backend: onnx_mdx_net_voc_ft_int8   # onnx_mdx_net_voc_ft_int8 | demucs | none
+  model_filename: UVR-MDX-NET-Voc_FT.onnx
+  model_dir: .cache/anidub/models
+  output_format: WAV
+  sample_rate_hz: 48000
+  mode: duck_bgm                       # remove_bgm | duck_bgm | keep_bgm
+  bg_duck_db: -22
+  compare_asr_wer: true
+  wer_fallback_threshold: 0.35
+
+asr:
+  backend: faster_whisper
+  model: small.en                      # base.en for drafts, small.en default, medium.en slow
+  download_root: .cache/anidub/whisper
+  device: cpu
+  compute_type: int8
+  cpu_threads: 4
+  beam_size: 5
+  word_timestamps: true
+  vad_filter: true
+  language: en
+  compare_with_source: true
+
+diarization:
+  enabled: true
+  model: pyannote/speaker-diarization-community-1
+  token_env: HF_TOKEN
+  device: cpu
+  num_speakers: null                   # set e.g. 4 if known
+  min_speakers: 2
+  max_speakers: 8
+  fallback: manual_speaker_map
+  # Optional manual turns when pyannote is unavailable:
+  # manual_turns:
+  #   - {start: 0.0, end: 5.2, speaker: SPEAKER_00}
+  manual_turns: []
+
+subtitles:
+  max_chars: 90
+  max_words: 16
+  max_gap_s: 0.35
+  min_line_s: 0.6
+  max_line_s: 7.0
+  lead_padding_s: 0.05
+  tail_padding_s: 0.08
+
+translation:
+  src_lang: eng_Latn
+  tgt_lang: hin_Deva
+  model: ai4bharat/indictrans2-en-indic-dist-200M
+  backend: onnx                        # onnx | transformers
+  batch_size: 8
+  context_lines: 1
+  glossary: configs/glossary.yaml
+
+hinglish:
+  romanizer: indic_transliteration     # indic_transliteration | indicxlit
+  keep_english_words:
+    - ok
+    - okie
+    - boss
+    - friend
+    - office
+    - laptop
+    - phone
+    - sorry
+    - thanks
+    - thank you
+    - cool
+    - gay
+    - bro
+    - dude
+    - man
+    - sir
+    - madam
+    - please
+    - yes
+    - no
+  replacements:
+    friend: yaar
+    very: bahut
+    what: kya
+    where: kahan
+    when: kab
+    why: kyun
+    how: kaise
+
+tts:
+  backend: kokoro
+  no_voice_cloning: true
+  lang_code: h
+  sample_rate_hz: 24000
+  speed: 1.0
+  # Diarized speakers are mapped to preset voices in the reviewer.
+  voice_arsenal:
+    hf_alpha: female_warm
+    hf_beta: female_bright
+    hm_omega: male_deep
+    hm_psi: male_soft
+  speaker_voice_map:
+    SPEAKER_00: hf_alpha
+    SPEAKER_01: hm_omega
+    SPEAKER_02: hf_beta
+    SPEAKER_03: hm_psi
+
+timing:
+  min_speed: 0.82
+  max_speed: 1.22
+  max_overrun_ms: 150
+  drift_correction_every_lines: 20
+  crossfade_ms: 20
+
+mixing:
+  target_lufs: -14
+  true_peak_dbtp: -1
+  dub_gain_db: 0
+  bg_gain_db_ducked: -22
+  output_codec: aac
+  output_bitrate: 192k
+
+review:
+  enabled: true
+  host: 127.0.0.1
+  port: 7860
