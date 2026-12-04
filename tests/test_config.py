@@ -6,6 +6,8 @@ def test_load_default_config() -> None:
     assert get(config, "source.language") == "en"
     assert get(config, "output.style") == "roman_hinglish"
     assert get(config, "tts.no_voice_cloning") is True
+    assert get(config, "separation.backend") == "demucs"
+    assert get(config, "separation.fallback_backend") == "onnx_mdx_net_voc_ft_int8"
 
 
 def test_apply_overrides() -> None:

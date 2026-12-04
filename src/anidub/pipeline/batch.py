@@ -56,6 +56,7 @@ def run_batch(
                     "workspace": result["workspace"],
                     "completed": result["completed"],
                     "warnings": result["warnings"],
+                    "artifacts": result.get("artifacts", {}),
                 }
             )
         except Exception as exc:  # noqa: BLE001 - one bad clip must not stop the batch

@@ -88,8 +88,9 @@ def check_env() -> None:
         "asr": ("faster_whisper",),
         "align": ("whisperx",),
         "diarize": ("pyannote.audio",),
-        "separate": ("audio_separator",),
+        "separate": ("demucs", "audio_separator"),
         "separate-demucs": ("demucs",),
+        "separate-onnx": ("audio_separator",),
         "translate": ("transformers", "optimum"),
         "translate-toolkit": ("IndicTransToolkit",),
         "transliterate": ("indic_transliteration",),
@@ -204,6 +205,9 @@ def run(
     console.rule("[bold cyan]Run summary[/bold cyan]")
     for key in ("episode_id", "workspace", "source_wav", "manifest", "qc_report"):
         status(key, str(result[key]))
+    final_path = (result.get("artifacts") or {}).get("final")
+    if final_path:
+        status("final", str(final_path), True)
     status("Completed", ", ".join(result["completed"]), True)
     status("Pending", ", ".join(result["pending"]), None)
     for warning in result["warnings"]:
@@ -247,6 +251,11 @@ def batch(
     status("Clips", str(result["clip_count"]))
     status("Succeeded", str(result["succeeded"]), True)
     status("Failed", str(result["failed"]), not result["failed"])
+    for item in result["results"]:
+        final = (item.get("artifacts") or {}).get("final")
+        status(item["episode_id"], final or item["workspace"], bool(final))
+    for failure in result.get("failures", []):
+        status(Path(failure["input"]).name, failure["error"], False)
     status("Summary", str(result["summary_path"]))
 
 

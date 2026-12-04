@@ -42,7 +42,8 @@ uv run anidub review --episode sample-01
 Outputs in `work/episodes/<id>/` depend on `pipeline.phases`:
 
 ```text
-Phase 1: source.wav, vocals.wav, bg.wav, asr.json, asr.source.json,
+Phase 1: source.wav, vocals.wav, bg.wav, separation.json,
+         asr.json, asr.source.json,
          diarization.json, lines.en.json, lines.en.srt, lines.en.ass
 Phase 2: lines.hinglish.json, lines.hinglish.srt, lines.hinglish.ass
 Phase 3: tts/tts_result.json, tts/line_*.wav, tts/fitted_*.wav,

@@ -21,7 +21,7 @@ Revised plan for this laptop: **no GPU available**, NPU not directly usable from
 | Stage | v1 choice | Why / caveat |
 |---|---|---|
 | Ingest | `ffmpeg` / `ffprobe` | Extract WAV, mux final video. Needs Ubuntu packages. |
-| BGM/SFX removal | ONNX MDX-Net `Voc_FT` INT8 via `audio-separator` (or `nomelody` style runner) | Much cheaper than Demucs on CPU. Demucs v4 is the fallback but slow on CPU. |
+| BGM/SFX removal | Demucs v4 `htdemucs` (CPU) | Best separation quality in v1. Slower than ONNX on CPU; ONNX MDX-Net `Voc_FT` via `audio-separator` remains the fallback. |
 | Cleansing | Optional `MossFormer2_SE_16K` / `FRCRN_SE_16K` ONNX | Only if artifacts are acceptable; compare ASR before/after. |
 | ASR | `faster-whisper` with `small.en` CTranslate2 INT8 | `base.en` for drafts, `small.en` default, `medium.en` only if time allows. Force English. |
 | Alignment | WhisperX word alignment or `faster-whisper` word timestamps | Word timings are mandatory. |
@@ -39,7 +39,7 @@ Revised plan for this laptop: **no GPU available**, NPU not directly usable from
 ```text
 input.mp4
   1. probe + extract 48 kHz WAV
-  2. separate dialogue / BGM bed (ONNX MDX-Net INT8)
+  2. separate dialogue / BGM bed (Demucs v4, ONNX MDX-Net fallback)
   3. ASR with word timestamps (faster-whisper small.en int8)
   4. diarize (pyannote community-1, num_speakers hint) → SPEAKER_00...
   5. merge words into subtitle lines
@@ -76,7 +76,7 @@ For a 4–5 minute clip:
 
 | Stage | Rough cost |
 |---|---|
-| Separation (ONNX INT8) | minutes |
+| Separation (Demucs v4 CPU) | several minutes |
 | ASR `small.en` int8 | minutes |
 | Diarization | minutes |
 | Translation 200M ONNX | under a minute to a few minutes |
@@ -104,7 +104,7 @@ uv run pytest
 
 ### Phase 1 — Audio + transcript + speakers (implemented)
 
-- `separate.py`: ONNX MDX-Net Voc_FT via `audio-separator`; writes `vocals.wav` / `bg.wav`; caches model in `.cache/anidub/models`.
+- `separate.py`: Demucs v4 `htdemucs` by default, with ONNX MDX-Net Voc_FT via `audio-separator` as fallback; writes `vocals.wav` / `bg.wav` and records the backend/model used.
 - `asr.py`: `faster-whisper small.en` int8 on CPU with word timestamps; writes `asr.json`.
 - `diarize.py`: pyannote community-1 with `num_speakers`; falls back to `manual_turns` / `UNKNOWN` without `HF_TOKEN`; writes `diarization.json`.
 - `merge_lines.py`: groups words into `lines.en.json`, `lines.en.srt`, `lines.en.ass`.

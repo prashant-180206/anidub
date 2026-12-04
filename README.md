@@ -38,15 +38,21 @@ uv run ruff check src tests
 
 ```powershell
 uv sync --extra asr            # faster-whisper (CPU int8 word timestamps)
-uv sync --extra separate       # audio-separator / ONNX MDX-Net Voc_FT
+uv sync --extra separate       # Demucs v4 primary + ONNX MDX-Net fallback
 uv sync --extra diarize        # pyannote community-1 (needs HF_TOKEN)
 uv sync --extra translate      # transformers + IndicTrans2 (Windows-safe)
 uv sync --extra transliterate  # indic-transliteration Roman output
 uv sync --extra tts            # Kokoro preset voices
 uv sync --extra ui             # Gradio reviewer
 uv sync --extra align          # optional WhisperX alignment (unused by default)
-uv sync --extra separate-demucs # optional Demucs fallback (unused by default)
+uv sync --extra separate-demucs # Demucs only (already included in `separate`)
+uv sync --extra separate-onnx   # ONNX MDX-Net fallback only
 ```
+
+Separation defaults to **Demucs v4** (`htdemucs`) for cleaner vocals. The older
+ONNX MDX-Net `Voc_FT` backend is still available and is used automatically when
+Demucs is missing or fails. Demucs is slower on CPU; set
+`separation.demucs_shifts` to `2`–`4` for a small quality gain at extra runtime.
 
 Two extras are opt-in because their C extensions need a full Windows SDK:
 
@@ -57,11 +63,21 @@ uv sync --extra transliterate-ai4bharat   # IndicXlit romanizer (pulls fairseq)
 
 The default translation path uses the tokenizer bundled with IndicTrans2 and `indic-transliteration`, so neither is required on Windows.
 
-Install everything with `uv sync --all-extras` (Linux only), or just the Phase 1 stack:
+Install everything with `uv sync --all-extras` (Linux only), or the full Phase 1–4 stack on Windows:
+
+```powershell
+uv sync --extra dev --extra audio --extra asr --extra separate --extra diarize `
+  --extra translate --extra transliterate --extra tts
+```
+
+Phase 1 only:
 
 ```powershell
 uv sync --extra dev --extra audio --extra asr --extra separate --extra diarize
 ```
+
+`anidub batch` prints each episode's `final.mp4` (or workspace path when a phase
+was skipped) and keeps the full artifact list in `batch_summary.json`.
 
 ## Hugging Face token
 

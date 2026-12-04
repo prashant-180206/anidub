@@ -6,8 +6,29 @@ import os
 from typing import Any
 
 from anidub.config import get, resolve_path
-from anidub.pipeline.separate import prepend_ffmpeg_to_path
+from anidub.pipeline.separate import DEMUCS_BACKENDS, prepend_ffmpeg_to_path
 from anidub.utils.download import model_download
+
+
+def _prefetch_demucs(config: dict[str, Any]) -> None:
+    from demucs.pretrained import get_model
+
+    model = str(get(config, "separation.demucs_model", "htdemucs"))
+    with model_download("Separation model", f"Demucs {model}", "~80 MB"):
+        get_model(model)
+
+
+def _prefetch_audio_separator(config: dict[str, Any], model_dir) -> None:
+    from audio_separator.separator import Separator
+
+    model = str(get(config, "separation.model_filename", "UVR-MDX-NET-Voc_FT.onnx"))
+    separator = Separator(
+        output_dir=str(model_dir),
+        model_file_dir=str(model_dir),
+        use_soundfile=True,
+    )
+    with model_download("Separation model", model, "~170 MB ONNX"):
+        separator.load_model(model_filename=model)
 
 
 def prefetch_phase1(config: dict[str, Any]) -> dict[str, str]:
@@ -19,23 +40,14 @@ def prefetch_phase1(config: dict[str, Any]) -> dict[str, str]:
     )
     model_dir.mkdir(parents=True, exist_ok=True)
     prepend_ffmpeg_to_path()
+    backend = str(get(config, "separation.backend", "demucs") or "demucs").strip().lower()
     try:
-        from audio_separator.separator import Separator
-
-        separator = Separator(
-            output_dir=str(model_dir),
-            model_file_dir=str(model_dir),
-            use_soundfile=True,
-        )
-        with model_download("Separation model", str(
-            get(config, "separation.model_filename", "UVR-MDX-NET-Voc_FT.onnx")
-        ), "~170 MB ONNX"):
-            separator.load_model(
-                model_filename=str(
-                    get(config, "separation.model_filename", "UVR-MDX-NET-Voc_FT.onnx")
-                )
-            )
-        results["separation"] = "downloaded"
+        if backend in DEMUCS_BACKENDS:
+            _prefetch_demucs(config)
+            results["separation"] = "downloaded (demucs)"
+        else:
+            _prefetch_audio_separator(config, model_dir)
+            results["separation"] = "downloaded (audio-separator)"
     except Exception as exc:  # noqa: BLE001 - prefetch is best-effort
         results["separation"] = f"skipped: {exc}"
 

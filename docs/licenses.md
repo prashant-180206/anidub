@@ -6,8 +6,8 @@ Verify current model cards before any redistribution or commercial release. This
 |---|---|---|
 | `ffmpeg` | LGPL/GPL build depending on distro | System tool; not redistributed |
 | `rubberband` | GPL | System tool; used via CLI |
-| Demucs v4 | MIT | Optional separation fallback |
-| UVR MDX-Net / BS-RoFormer checkpoints | Check individual model cards | Preferred CPU ONNX separation |
+| Demucs v4 | MIT | Primary separation backend |
+| UVR MDX-Net / BS-RoFormer checkpoints | Check individual model cards | Optional ONNX separation fallback |
 | ClearerVoice-Studio models | Check individual model cards | Optional denoise |
 | faster-whisper | MIT | ASR engine |
 | OpenAI Whisper weights | MIT | ASR weights |

@@ -26,9 +26,15 @@ output:
 
 separation:
   enabled: true
-  backend: onnx_mdx_net_voc_ft_int8   # onnx_mdx_net_voc_ft_int8 | demucs | none
-  model_filename: UVR-MDX-NET-Voc_FT.onnx
-  model_dir: .cache/anidub/models
+  backend: demucs                      # demucs | onnx_mdx_net_voc_ft_int8 | none
+  # Used only when the primary backend is missing or fails.
+  fallback_backend: onnx_mdx_net_voc_ft_int8
+  demucs_model: htdemucs
+  demucs_device: cpu
+  demucs_shifts: 1                     # raise to 2-4 for better quality at 2-4x the cost
+  demucs_jobs: 0
+  model_filename: UVR-MDX-NET-Voc_FT.onnx  # ONNX fallback only
+  model_dir: .cache/anidub/models          # ONNX fallback cache
   output_format: WAV
   sample_rate_hz: 48000
   mode: duck_bgm                       # remove_bgm | duck_bgm | keep_bgm

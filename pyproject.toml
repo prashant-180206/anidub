@@ -32,11 +32,17 @@ align = [
 diarize = [
     "pyannote.audio>=4.0",
 ]
+# Demucs is the default separator; audio-separator stays installed as the
+# ONNX MDX-Net fallback.
 separate = [
+    "demucs>=4.0",
     "audio-separator>=0.48",
 ]
 separate-demucs = [
     "demucs>=4.0",
+]
+separate-onnx = [
+    "audio-separator>=0.48",
 ]
 translate = [
     "transformers>=4.44",

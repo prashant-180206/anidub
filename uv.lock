@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = "==3.11.*"
 resolution-markers = [
     "sys_platform == 'win32'",
@@ -155,9 +155,13 @@ diarize = [
 ]
 separate = [
     { name = "audio-separator" },
+    { name = "demucs" },
 ]
 separate-demucs = [
     { name = "demucs" },
+]
+separate-onnx = [
+    { name = "audio-separator" },
 ]
 translate = [
     { name = "optimum", extra = ["onnxruntime"] },
@@ -186,7 +190,9 @@ ui = [
 requires-dist = [
     { name = "ai4bharat-transliteration", marker = "extra == 'transliterate-ai4bharat'", specifier = ">=0.5" },
     { name = "audio-separator", marker = "extra == 'separate'", specifier = ">=0.48" },
+    { name = "audio-separator", marker = "extra == 'separate-onnx'", specifier = ">=0.48" },
     { name = "click", specifier = ">=8.1" },
+    { name = "demucs", marker = "extra == 'separate'", specifier = ">=4.0" },
     { name = "demucs", marker = "extra == 'separate-demucs'", specifier = ">=4.0" },
     { name = "faster-whisper", marker = "extra == 'asr'", specifier = ">=1.2" },
     { name = "gradio", marker = "extra == 'ui'", specifier = ">=5.0" },
@@ -210,7 +216,7 @@ requires-dist = [
     { name = "transformers", marker = "extra == 'translate'", specifier = ">=4.44" },
     { name = "whisperx", marker = "extra == 'align'", specifier = ">=3.8.4" },
 ]
-provides-extras = ["audio", "dev", "asr", "align", "diarize", "separate", "separate-demucs", "translate", "translate-toolkit", "transliterate", "transliterate-ai4bharat", "tts", "ui"]
+provides-extras = ["audio", "dev", "asr", "align", "diarize", "separate", "separate-demucs", "separate-onnx", "translate", "translate-toolkit", "transliterate", "transliterate-ai4bharat", "tts", "ui"]
 
 [[package]]
 name = "annotated-doc"
