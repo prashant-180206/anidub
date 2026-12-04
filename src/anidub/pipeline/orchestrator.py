@@ -15,7 +15,7 @@ from anidub.pipeline.separate import SeparationResult, separate_dialogue
 from anidub.pipeline.subtitles import format_ass, format_srt
 from anidub.pipeline.timing import fit_to_slots, load_timing_cache
 from anidub.pipeline.translate import load_translation_cache, translate_lines
-from anidub.pipeline.tts import load_tts_cache, synthesize_lines
+from anidub.pipeline.tts import load_tts_cache, spoken_text, synthesize_lines
 from anidub.utils.cache import ensure_dir, write_json
 from anidub.utils.metrics import word_error_rate
 
@@ -23,10 +23,10 @@ STAGES: list[tuple[str, str]] = [
     ("ingest", "implemented - ffmpeg WAV extraction"),
     ("separate", "implemented - ONNX MDX-Net Voc_FT via audio-separator"),
     ("asr", "implemented - faster-whisper int8 word timestamps"),
-    ("diarize", "implemented - pyannote community-1 / manual fallback"),
+    ("diarize", "implemented - pyannote community-1 exclusive + embedding refine"),
     ("merge", "implemented - local word-to-line grouping"),
-    ("translate", "implemented - IndicTrans2 + Roman Hinglish"),
-    ("hinglish", "implemented - Hinglish SRT/ASS/JSON writers"),
+    ("translate", "implemented - IndicTrans2 Hindi (Devanagari)"),
+    ("hinglish", "implemented - Hindi SRT/ASS/JSON writers"),
     ("tts", "implemented - Kokoro preset voices, no cloning"),
     ("timing", "implemented - rubberband/atempo duration fit"),
     ("mix", "implemented - BGM duck + loudnorm + mux"),
@@ -184,9 +184,10 @@ def _run_translation(
         warnings.extend(translation.warnings)
 
     srt_path = workspace / "lines.hinglish.srt"
-    srt_path.write_text(format_srt(lines, "roman_hinglish"), encoding="utf-8")
+    style = str(get(config, "output.style", "devanagari"))
+    srt_path.write_text(format_srt(lines, style), encoding="utf-8")
     ass_path = workspace / "lines.hinglish.ass"
-    ass_path.write_text(format_ass(lines, "roman_hinglish"), encoding="utf-8")
+    ass_path.write_text(format_ass(lines, style), encoding="utf-8")
     artifacts.update(
         {
             "hinglish_json": str(hinglish_json),
@@ -206,18 +207,30 @@ def _run_dub(
     warnings: list[str],
     artifacts: dict[str, str],
     timings: dict[str, float],
-) -> Path | None:
+) -> tuple[Path | None, bool]:
     stage_start = time.monotonic()
     tts_json = workspace / "tts" / "tts_result.json"
-    if force or not tts_json.exists():
+    tts_changed = force or not tts_json.exists()
+    if tts_changed:
         tts_result = synthesize_lines(lines, workspace, config)
         write_json(tts_json, tts_result.to_dict())
     else:
-        tts_result = load_tts_cache(tts_json, lines)
+        tts_result = load_tts_cache(tts_json, lines, config)
+        # Old caches may contain audio rendered from transliterated Roman text.
+        # The hash-checked filenames reject those, so re-render what is missing.
+        if any(
+            line.id not in tts_result.paths
+            for line in lines
+            if spoken_text(line).strip()
+        ):
+            tts_result = synthesize_lines(lines, workspace, config)
+            write_json(tts_json, tts_result.to_dict())
+            tts_changed = True
     warnings.extend(tts_result.warnings)
 
     timing_json = workspace / "timing_result.json"
-    if force or not timing_json.exists():
+    timing_changed = tts_changed or force or not timing_json.exists()
+    if timing_changed:
         timing_result = fit_to_slots(lines, workspace, config, tts_result)
         write_json(timing_json, timing_result.to_dict())
     else:
@@ -228,11 +241,12 @@ def _run_dub(
     artifacts["timing_result"] = str(timing_json)
     timings["tts_timing_s"] = round(time.monotonic() - stage_start, 3)
 
+    changed = tts_changed or timing_changed
     if timing_result.dub_wav is not None and timing_result.dub_wav.exists():
         artifacts["dub_wav"] = str(timing_result.dub_wav.resolve())
-        return timing_result.dub_wav
+        return timing_result.dub_wav, changed
     warnings.append("No dub track was produced; final mixing is skipped.")
-    return None
+    return None, changed
 
 
 def run_pipeline(
@@ -274,13 +288,14 @@ def run_pipeline(
         completed.extend(("translate", "hinglish"))
 
     dub_wav: Path | None = None
+    dub_changed = False
     if 3 in phases:
-        if not any(line.text_hi_roman for line in lines):
+        if not any(line.text_hi_dev or line.text_hi_roman for line in lines):
             warnings.append(
-                "Phase 3 needs Hinglish text; run with phases [1,2,3] to translate first."
+                "Phase 3 needs Hindi text; run with phases [1,2,3] to translate first."
             )
         else:
-            dub_wav = _run_dub(
+            dub_wav, dub_changed = _run_dub(
                 workspace,
                 lines,
                 config,
@@ -310,7 +325,7 @@ def run_pipeline(
                     "(original dialogue may bleed through)."
                 )
 
-            if force or not final_path.exists():
+            if force or dub_changed or not final_path.exists():
                 mix_result = mix_and_mux(
                     input_path,
                     dub_wav,

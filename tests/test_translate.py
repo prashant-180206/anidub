@@ -24,15 +24,34 @@ def test_code_mix_uses_config_replacements() -> None:
     assert code_mix("hello friend", config) == "hello yaar"
 
 
-def test_translate_lines_with_backend_none() -> None:
+def test_translate_lines_with_backend_none_keeps_devanagari_only() -> None:
     config = load_config("configs/default.yaml")
     config["translation"]["backend"] = "none"
-    line = Line(id=1, start=0.0, end=1.0, speaker="SPEAKER_00", text_en="hey friend")
+    line = Line(
+        id=1,
+        start=0.0,
+        end=1.0,
+        speaker="SPEAKER_00",
+        text_en="hey friend",
+        text_hi_roman="stale roman text",
+    )
 
     result = translate_lines([line], config)
 
     assert result.backend == "none"
     assert line.text_hi_dev is None
-    assert line.text_hi_roman == "hey yaar"
+    assert line.text_hi_roman is None
     assert line.meta["translation_fallback"] == "english"
     assert result.warnings
+
+
+def test_roman_transliteration_is_opt_in() -> None:
+    config = load_config("configs/default.yaml")
+    config["translation"]["backend"] = "none"
+    config["output"]["write_roman"] = True
+    line = Line(id=1, start=0.0, end=1.0, speaker="SPEAKER_00", text_en="hey friend")
+
+    translate_lines([line], config)
+
+    assert line.text_hi_dev is None
+    assert line.text_hi_roman == "hey yaar"

@@ -33,7 +33,7 @@ def module_available(name: str) -> bool:
 @click.group()
 @click.version_option(version=__version__)
 def cli() -> None:
-    """AniDub: CPU-first English dub to Roman Hinglish dub pipeline."""
+    """AniDub: CPU-first English dub to Hindi (Devanagari) dub pipeline."""
 
 
 @cli.command("check-env")

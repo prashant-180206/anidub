@@ -4,7 +4,8 @@ from anidub.config import apply_overrides, get, load_config
 def test_load_default_config() -> None:
     config = load_config("configs/default.yaml")
     assert get(config, "source.language") == "en"
-    assert get(config, "output.style") == "roman_hinglish"
+    assert get(config, "output.style") == "devanagari"
+    assert get(config, "output.write_roman") is False
     assert get(config, "tts.no_voice_cloning") is True
     assert get(config, "separation.backend") == "demucs"
     assert get(config, "separation.fallback_backend") == "onnx_mdx_net_voc_ft_int8"

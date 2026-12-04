@@ -13,7 +13,7 @@ from typing import Any
 from anidub.config import get
 from anidub.utils.cache import read_json, write_json
 
-LINE_HEADERS = ("id", "start", "end", "speaker", "text_en", "text_hi_roman", "voice_id")
+LINE_HEADERS = ("id", "start", "end", "speaker", "text_en", "text_hi_dev", "voice_id")
 
 
 def launch_reviewer(
@@ -52,7 +52,7 @@ def launch_reviewer(
             record["end"] = float(record["end"])
             record["speaker"] = str(record["speaker"])
             record["text_en"] = str(record["text_en"])
-            record["text_hi_roman"] = str(record["text_hi_roman"])
+            record["text_hi_dev"] = str(record["text_hi_dev"])
             record["voice_id"] = str(record["voice_id"] or "")
             updated.append(record)
 
@@ -64,7 +64,7 @@ def launch_reviewer(
     with gr.Blocks(title="AniDub reviewer") as demo:
         gr.Markdown(
             "# AniDub reviewer\n"
-            "Edit timing, speaker labels, and Roman Hinglish text. "
+            "Edit timing, speaker labels, and Hindi (Devanagari) text. "
             "Save, then re-run `anidub run --force` to rebuild audio."
         )
         table = gr.Dataframe(

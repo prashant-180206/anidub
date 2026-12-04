@@ -1,6 +1,6 @@
-# AniDub — CPU-first English Dub → Roman Hinglish Dub
+# AniDub — CPU-first English Dub → Hindi (Devanagari) Dub
 
-Revised plan for this laptop: **no GPU available**, NPU not directly usable from WSL/Linux, CPU-only inference, Roman Hinglish output, **no voice cloning**, preset voices only, first target **4–5 minute clips**.
+Revised plan for this laptop: **no GPU available**, NPU not directly usable from WSL/Linux, CPU-only inference, Hindi Devanagari output (Roman Hinglish optional), **no voice cloning**, preset voices only, first target **4–5 minute clips**.
 
 ## Decisions locked in
 
@@ -10,7 +10,7 @@ Revised plan for this laptop: **no GPU available**, NPU not directly usable from
 | Package manager | `uv` (WSL binary), never Windows `uv.exe` for this repo |
 | Compute | CPU-only; ONNX/INT8 and small models preferred |
 | NPU | Not used in v1. Windows NPU drivers are not exposed to WSL inference stack; revisit later via Windows-side ONNX runner if needed |
-| Output language | Roman Hinglish, e.g. `tum kya kar rahe ho?` |
+| Output language | Hindi in Devanagari, e.g. `तुम क्या कर रहे हो?`; Roman Hinglish optional |
 | Voices | Fixed preset voices from an “arsenal”; one stable voice per detected speaker; no cloning |
 | First target | 4–5 minute clips |
 | Scale-up | Only after 4–5 minute pipeline passes quality checks |
@@ -25,10 +25,10 @@ Revised plan for this laptop: **no GPU available**, NPU not directly usable from
 | Cleansing | Optional `MossFormer2_SE_16K` / `FRCRN_SE_16K` ONNX | Only if artifacts are acceptable; compare ASR before/after. |
 | ASR | `faster-whisper` with `small.en` CTranslate2 INT8 | `base.en` for drafts, `small.en` default, `medium.en` only if time allows. Force English. |
 | Alignment | WhisperX word alignment or `faster-whisper` word timestamps | Word timings are mandatory. |
-| Diarization | `pyannote/speaker-diarization-community-1` with `num_speakers` hint | CPU-slow but works for 4–5 min. Optional in v1 if manual speaker map is used. |
+| Diarization | `pyannote/speaker-diarization-community-1` exclusive output + utterance-embedding refinement with `num_speakers` hint | Best open-source pyannote pipeline; exclusive (non-overlapping) turns plus a global utterance-embedding pass give far more reliable word-to-speaker assignment. CPU-slow but works for 4–5 min. |
 | Line merging | Local Python rule engine, no model | Punctuation + pauses + max words/chars. |
-| Translation | `indictrans2-en-indic-dist-200M` ONNX (or PyTorch if ONNX unavailable) | English → Hindi Devanagari on CPU; batch lines. |
-| Hinglish | `IndicXlit` or pure `indic-transliteration` + loanword glossary | Devanagari → Roman Hindi, then code-mix rules. No separate “Hinglish MT” model in v1. |
+| Translation | `indictrans2-en-indic-dist-200M` ONNX (or PyTorch if ONNX unavailable) | English → Hindi Devanagari on CPU; batch lines. Devanagari is also the TTS input. |
+| Hinglish (optional) | `IndicXlit` or pure `indic-transliteration` + loanword glossary | Devanagari → Roman Hindi for subtitle-only workflows. Disabled by default so the voice model gets Devanagari directly. |
 | TTS | Kokoro-82M preset Hindi voices | `hf_alpha`, `hf_beta`, `hm_omega`, `hm_psi`. Apache-2.0. CPU-slow but workable. No cloning. |
 | Timing | `rubberband` CLI or ffmpeg `atempo` | Pitch-preserving stretch within 0.82×–1.22×. |
 | Mixing | `ffmpeg` + `pyloudnorm` | Duck/remove BGM bed, loudnorm, mux with `-c:v copy`. |
@@ -44,8 +44,8 @@ input.mp4
   4. diarize (pyannote community-1, num_speakers hint) → SPEAKER_00...
   5. merge words into subtitle lines
   6. translate English → Hindi Devanagari (IndicTrans2 200M ONNX)
-  7. romanize + code-mix → Roman Hinglish
-  8. synthesize each line with preset Kokoro voice mapped per speaker
+  7. optional romanize + code-mix → Roman Hinglish subtitles
+  8. synthesize each line from Devanagari with preset Kokoro voice mapped per speaker
   9. stretch/pad to original slot
  10. mix dub + optional ducked BGM bed
  11. mux final video + SRT/ASS/JSON + QC report
@@ -113,17 +113,19 @@ uv run pytest
 
 Acceptance: 60-second test clip yields monotonic word timings and speaker labels.
 
-### Phase 2 — Translation + Roman Hinglish (implemented)
+### Phase 2 — Translation + Hindi subtitles (implemented)
 
 - IndicTrans2 200M English → Hindi Devanagari via `transformers`.
-- ITRANS → readable Roman, code-mix replacements, and per-show glossary.
+- Devanagari is the default text for subtitles, the reviewer, and TTS.
+- Optional ITRANS → readable Roman, code-mix replacements, and per-show glossary via `output.write_roman: true`.
 - Write `lines.hinglish.json`, `lines.hinglish.srt`, `lines.hinglish.ass`.
 
-Acceptance: 20 sampled lines are understandable Roman Hinglish and keep original timings.
+Acceptance: 20 sampled lines are understandable Hindi and keep original timings.
 
 ### Phase 3 — Kokoro voices + timing (implemented)
 
 - Fixed Kokoro voice per diarized speaker; no cloning.
+- TTS consumes Devanagari directly; transliteration is not needed and can make the Hindi G2P mispronounce words.
 - Synthesize per line into `tts/line_*.wav`.
 - Rubberband on Linux, FFmpeg `atempo` on Windows, clamped speed bounds.
 - Assemble absolute-timeline `dub_only.wav` with drift per line.

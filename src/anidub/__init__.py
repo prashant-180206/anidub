@@ -1,4 +1,4 @@
-"""AniDub: CPU-first English dub to Roman Hinglish dub pipeline."""
+"""AniDub: CPU-first English dub to Hindi (Devanagari) dub pipeline."""
 
 from anidub.env import load_env
 

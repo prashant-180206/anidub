@@ -8,6 +8,7 @@ configured arsenal.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from hashlib import sha1
 from pathlib import Path
 from typing import Any
 
@@ -41,19 +42,72 @@ def voice_for_speaker(speaker: str, config: dict[str, Any]) -> str:
     return str(voice_map.get(speaker, DEFAULT_VOICE))
 
 
-def load_tts_cache(path: str | Path, lines: list[Line]) -> TTSResult:
-    """Restore voice assignments and existing WAV paths from ``tts_result.json``."""
+def spoken_text(line: Line) -> str:
+    """Pick the text sent to Kokoro.
+
+    Kokoro's Hindi G2P phonemises Devanagari far more reliably than
+    ITRANS-style Roman Hinglish (which needs a lossy transliteration step), so
+    the Devanagari translation is preferred. Roman text is only a fallback for
+    older caches and English is the last resort.
+    """
+    return line.text_hi_dev or line.text_hi_roman or line.text_en
+
+
+def _audio_filename(line: Line, text: str, speed: float) -> str:
+    """Stable filename so changed text or voice never reuses stale audio."""
+    payload = f"{line.voice_id or ''}|{speed:.3f}|{text}"
+    digest = sha1(payload.encode("utf-8")).hexdigest()[:10]
+    return f"line_{line.id:04d}_{digest}.wav"
+
+
+def line_audio_path(
+    directory: str | Path,
+    line: Line,
+    text: str,
+    speed: float,
+) -> Path:
+    return Path(directory) / _audio_filename(line, text, speed)
+
+
+def load_tts_cache(
+    path: str | Path,
+    lines: list[Line],
+    config: dict[str, Any] | None = None,
+) -> TTSResult:
+    """Restore voice assignments and fresh WAV paths from ``tts_result.json``.
+
+    Cached paths are only accepted when their content hash matches the current
+    spoken text, voice, and speed. This is what forces audio generated from old
+    Roman text to be replaced after switching the voice model to Devanagari.
+    """
+    cfg = config or {}
     data = read_json(path)
-    paths = {
-        int(key): Path(value)
-        for key, value in (data.get("paths") or {}).items()
-        if Path(value).exists()
-    }
     voice_map = {
         key: str(value) for key, value in (data.get("voice_map") or {}).items()
     }
+    speed = float(get(cfg, "tts.speed", 1.0))
+    by_id = {line.id: line for line in lines}
+    paths: dict[int, Path] = {}
+    for key, value in (data.get("paths") or {}).items():
+        line_id = int(key)
+        cached = Path(value)
+        line = by_id.get(line_id)
+        if line is None or not cached.exists():
+            continue
+        line.voice_id = voice_map.get(
+            line.speaker, voice_for_speaker(line.speaker, cfg)
+        )
+        expected = line_audio_path(
+            cached.parent, line, spoken_text(line), speed
+        )
+        if cached.name != expected.name:
+            continue
+        paths[line_id] = cached
+
     for line in lines:
-        line.voice_id = voice_map.get(line.speaker, voice_for_speaker(line.speaker, {}))
+        line.voice_id = voice_map.get(
+            line.speaker, voice_for_speaker(line.speaker, cfg)
+        )
     return TTSResult(
         paths=paths,
         voice_map=voice_map,
@@ -76,12 +130,13 @@ def synthesize_lines(
     }
 
     pipeline = None
+    speed = float(get(config, "tts.speed", 1.0))
     for line in lines:
-        text = line.text_hi_roman or line.text_en
+        text = spoken_text(line)
         if not text.strip():
             continue
-        target = directory / f"line_{line.id:04d}.wav"
         line.voice_id = voice_map[line.speaker]
+        target = line_audio_path(directory, line, text, speed)
         if target.exists():
             paths[line.id] = target
             continue
@@ -97,7 +152,7 @@ def synthesize_lines(
             chunks = pipeline(
                 text,
                 voice=line.voice_id,
-                speed=float(get(config, "tts.speed", 1.0)),
+                speed=speed,
             )
             audio_parts = [chunk[2] for chunk in chunks]
             if not audio_parts:

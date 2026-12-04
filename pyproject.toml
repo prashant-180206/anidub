@@ -1,7 +1,7 @@
 [project]
 name = "anidub"
 version = "0.1.0"
-description = "CPU-first English dub to Roman Hinglish dub pipeline for anime clips"
+description = "CPU-first English dub to Hindi (Devanagari) dub pipeline for anime clips"
 readme = "README.md"
 requires-python = ">=3.11,<3.12"
 dependencies = [

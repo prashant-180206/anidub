@@ -15,8 +15,8 @@ Verify current model cards before any redistribution or commercial release. This
 | pyannote.audio code | MIT | Diarization toolkit |
 | pyannote community-1 weights | CC-BY-4.0; HF user conditions | Diarization weights; needs HF token |
 | IndicTrans2 | AI4Bharat model card | Translation |
-| IndicXlit | MIT | Romanization |
-| `indic-transliteration` | Check PyPI/package metadata | Lightweight romanization |
+| IndicXlit | MIT | Optional Roman subtitle transliteration |
+| `indic-transliteration` | Check PyPI/package metadata | Optional Roman subtitle transliteration |
 | Kokoro-82M | Apache-2.0 | Preset Hindi TTS voices |
 | misaki | Check package metadata | Kokoro G2P |
 | IndicF5 | MIT per maintainers, gated, voice-cloning permission required | Not used in v1 |

@@ -25,15 +25,15 @@ def ass_time(seconds: float) -> str:
     return f"{hours:d}:{minutes:02d}:{secs:02d}.{centis:02d}"
 
 
-def display_text(line: Line, style: str = "roman_hinglish") -> str:
+def display_text(line: Line, style: str = "devanagari") -> str:
     if style == "roman_hinglish":
-        return line.text_hi_roman or line.text_en
+        return line.text_hi_roman or line.text_hi_dev or line.text_en
     if style == "devanagari":
         return line.text_hi_dev or line.text_hi_roman or line.text_en
     return line.text_en
 
 
-def format_srt(lines: Iterable[Line], style: str = "roman_hinglish") -> str:
+def format_srt(lines: Iterable[Line], style: str = "devanagari") -> str:
     blocks: list[str] = []
     for line in lines:
         text = display_text(line, style).replace("\n", " ")
@@ -55,9 +55,9 @@ def _ass_color(speaker: str) -> str:
     return palette[index]
 
 
-def format_ass(lines: Iterable[Line], style: str = "roman_hinglish") -> str:
+def format_ass(lines: Iterable[Line], style: str = "devanagari") -> str:
     header = """[Script Info]
-Title: AniDub Roman Hinglish
+Title: AniDub Hindi
 ScriptType: v4.00+
 WrapStyle: 2
 PlayResX: 1920
@@ -91,7 +91,7 @@ def write_subtitles(
     """Write enabled subtitle formats and the JSON manifest."""
     directory = ensure_dir(workspace)
     line_list = list(lines)
-    style = str(get(config, "output.style", "roman_hinglish"))
+    style = str(get(config, "output.style", "devanagari"))
     written: dict[str, Path] = {}
 
     if get(config, "output.formats.srt", True):

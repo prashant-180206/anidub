@@ -1,6 +1,6 @@
 # AniDub
 
-CPU-first pipeline that turns English-dubbed anime clips into **Roman Hinglish** dubbed clips with timestamps, speaker labels, SRT/ASS subtitles, and preset voices.
+CPU-first pipeline that turns English-dubbed anime clips into **Hindi (Devanagari)** dubbed clips with timestamps, speaker labels, SRT/ASS subtitles, and preset voices. Roman Hinglish output remains available as an opt-in for subtitle-only workflows.
 
 See [PLAN.md](PLAN.md) for the plan and [docs/requests.md](docs/requests.md) for request examples.
 
@@ -41,7 +41,7 @@ uv sync --extra asr            # faster-whisper (CPU int8 word timestamps)
 uv sync --extra separate       # Demucs v4 primary + ONNX MDX-Net fallback
 uv sync --extra diarize        # pyannote community-1 (needs HF_TOKEN)
 uv sync --extra translate      # transformers + IndicTrans2 (Windows-safe)
-uv sync --extra transliterate  # indic-transliteration Roman output
+uv sync --extra transliterate  # optional Roman Hinglish subtitles
 uv sync --extra tts            # Kokoro preset voices
 uv sync --extra ui             # Gradio reviewer
 uv sync --extra align          # optional WhisperX alignment (unused by default)
@@ -54,6 +54,12 @@ ONNX MDX-Net `Voc_FT` backend is still available and is used automatically when
 Demucs is missing or fails. Demucs is slower on CPU; set
 `separation.demucs_shifts` to `2`–`4` for a small quality gain at extra runtime.
 
+The final mix now sets the BGM level **relative to the dub**
+(`mixing.bg_gain_db_ducked`, default `-12 dB`) instead of applying a blind
+`-22 dB` to an already quiet separated stem. `bg_max_boost_db` prevents a
+near-silent backing stem from being amplified into noise, and the muxed audio is
+kept at 48 kHz rather than loudnorm's internal 192 kHz.
+
 Two extras are opt-in because their C extensions need a full Windows SDK:
 
 ```powershell
@@ -61,14 +67,19 @@ uv sync --extra translate-toolkit        # IndicTransToolkit preprocessor
 uv sync --extra transliterate-ai4bharat   # IndicXlit romanizer (pulls fairseq)
 ```
 
-The default translation path uses the tokenizer bundled with IndicTrans2 and `indic-transliteration`, so neither is required on Windows.
+The default translation path uses the tokenizer bundled with IndicTrans2. It keeps
+the Hindi text in **Devanagari**, which is what Kokoro's Hindi voices pronounce
+most accurately, so `indic-transliteration` is only needed when you opt into
+Roman subtitles with `output.write_roman: true`.
 
 Install everything with `uv sync --all-extras` (Linux only), or the full Phase 1–4 stack on Windows:
 
 ```powershell
 uv sync --extra dev --extra audio --extra asr --extra separate --extra diarize `
-  --extra translate --extra transliterate --extra tts
+  --extra translate --extra tts
 ```
+
+Add `--extra transliterate` only when you enable Roman Hinglish subtitles.
 
 Phase 1 only:
 
@@ -81,7 +92,18 @@ was skipped) and keeps the full artifact list in `batch_summary.json`.
 
 ## Hugging Face token
 
-Diarization uses a gated model, so it needs a Hugging Face token with read access.
+Diarization uses `pyannote/speaker-diarization-community-1` (the most accurate
+open-source pyannote pipeline) and prefers its **exclusive** diarization output,
+where each instant belongs to exactly one speaker. Short speaker flickers are
+smoothed and nearby turns from the same speaker are merged before ASR words are
+assigned, which keeps one voice per actual character. A second pass then
+re-clusters whole utterance embeddings, because frame-level diarization
+sometimes labels a long block as one speaker even when a short question/answer
+exchange inside it clearly changes voice. Set `diarization.embedding_refine`
+to `false` to use raw pyannote turns only. `num_speakers` (when known) is still
+the strongest accuracy hint; otherwise the default range is 2–4 speakers.
+
+The model is gated, so it needs a Hugging Face token with read access.
 
 1. Copy `.env.example` to `.env` in the project root (`C:\Dev\Projects\Anidub\.env`).
 2. Replace `hf_your_token_here` with your token from https://huggingface.co/settings/tokens.
@@ -151,7 +173,7 @@ Phase outputs in `work/episodes/<id>/`:
 source.wav, vocals.wav, bg.wav
 asr.json, asr.source.json, diarization.json
 lines.en.json, lines.en.srt, lines.en.ass
-lines.hinglish.json, lines.hinglish.srt, lines.hinglish.ass   (phase 2+)
+lines.hinglish.json, lines.hinglish.srt, lines.hinglish.ass   (phase 2+, Devanagari by default)
 tts/tts_result.json, tts/line_*.wav, tts/fitted_*.wav          (phase 3+)
 timing_result.json, dub_only.wav                               (phase 3+)
 final.mp4                                                      (phase 4+)
@@ -159,6 +181,22 @@ manifest.json, qc_report.json
 ```
 
 Stages are cached, so changing translation does not repeat separation or ASR. `--force` recomputes everything.
+
+## Translation and voice text
+
+IndicTrans2 writes Hindi in **Devanagari** and that is the text sent to Kokoro.
+Kokoro's Hindi G2P phonemises Devanagari directly; transliterating it to Latin
+first loses distinctions and produces words like `kyA Apa` / `maiMne`, which the
+voice mispronounces. The pipeline therefore does **not** transliterate by
+default.
+
+- `output.style: devanagari` — subtitles, reviewer, and TTS use `text_hi_dev`.
+- `output.write_roman: true` — opt in to Roman Hinglish (`text_hi_roman`) for
+  subtitle-only workflows. TTS still prefers Devanagari when it is present.
+
+Generated line WAVs are named with a hash of the spoken text, voice, and speed,
+so switching from Roman text to Devanagari automatically re-renders the stale
+audio instead of reusing the old WAV.
 
 ## Voice policy
 

@@ -119,7 +119,7 @@ Return the editable transcript/translation manifest.
       "speaker": "SPEAKER_00",
       "text_en": "You knew this would happen.",
       "text_hi_dev": "तुम जानते थे कि ऐसा होगा।",
-      "text_hi_roman": "tum jaante the ki aisa hoga."
+      "text_hi_roman": null
     }
   ]
 }
@@ -139,7 +139,7 @@ Content-Type: application/json
   "line_updates": [
     {
       "id": 1,
-      "text_hi_roman": "tumhe pata tha na ki yeh hoga."
+      "text_hi_dev": "तुम्हें पता था ना कि यह होगा।"
     }
   ],
   "regenerate_tts": true,

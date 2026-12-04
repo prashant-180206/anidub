@@ -1,8 +1,10 @@
-"""English -> Hindi -> Roman Hinglish translation stage.
+"""English -> Hindi translation stage.
 
-Phase 2: IndicTrans2 200M via Hugging Face/ONNX-friendly transformers, then
-Devanagari -> Roman transliteration with a small code-mixing pass. All model
-imports are lazy so the pure text helpers stay usable on a minimal install.
+Phase 2: IndicTrans2 200M via Hugging Face/ONNX-friendly transformers. Output
+stays in Devanagari, which is what the Kokoro Hindi voices pronounce best.
+Roman Hinglish transliteration is optional (``output.write_roman``) for
+subtitle-only workflows. All model imports are lazy so the pure text helpers
+stay usable on a minimal install.
 """
 
 from __future__ import annotations
@@ -238,9 +240,15 @@ def translate_lines(
     *,
     glossary: dict[str, str] | None = None,
 ) -> TranslationResult:
-    """Translate and romanise every line, keeping the original timings."""
+    """Translate every line to Hindi, keeping the original timings.
+
+    Devanagari is always stored. Roman Hinglish is only generated when
+    ``output.write_roman`` is enabled; the default path skips transliteration
+    because the voice model consumes Devanagari directly.
+    """
     warnings: list[str] = []
     backend = str(get(config, "translation.backend", "onnx"))
+    write_roman = bool(get(config, "output.write_roman", False))
     glossary = glossary if glossary is not None else load_glossary(config)
 
     hindi: list[str | None] = [None] * len(lines)
@@ -260,24 +268,27 @@ def translate_lines(
                 except Exception as fallback_exc:  # noqa: BLE001
                     warnings.append(
                         f"Fallback translation failed ({fallback_exc}); "
-                        "Roman Hinglish subtitles use English text."
+                        "subtitles use English text."
                     )
                     hindi = [None] * len(lines)
             else:
-                warnings.append("Roman Hinglish subtitles use English text.")
+                warnings.append("Subtitles use English text.")
     else:
-        warnings.append("Translation disabled; Roman Hinglish subtitles use English text.")
+        warnings.append("Translation disabled; subtitles use English text.")
 
     romanizer = str(get(config, "hinglish.romanizer", "indic_transliteration"))
     for line, devanagari in zip(lines, hindi):
+        if not write_roman:
+            line.text_hi_roman = None
         if devanagari:
             line.text_hi_dev = devanagari
-            line.text_hi_roman = code_mix(
-                romanize_devanagari(devanagari, romanizer), config
-            )
+            if write_roman:
+                line.text_hi_roman = code_mix(
+                    romanize_devanagari(devanagari, romanizer), config
+                )
         else:
-            roman = code_mix(line.text_en, config)
-            line.text_hi_roman = roman
             line.meta["translation_fallback"] = "english"
+            if write_roman:
+                line.text_hi_roman = code_mix(line.text_en, config)
 
     return TranslationResult(lines=lines, backend=backend, warnings=warnings)
