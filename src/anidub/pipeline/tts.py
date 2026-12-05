@@ -189,17 +189,40 @@ def synthesize_lines(
                 import torch
                 from transformers import AutoTokenizer
 
+                model_name = str(
+                    get(config, "tts.model", "ai4bharat/indic-parler-tts")
+                )
+                requested_device = str(get(config, "tts.device", "NPU"))
+                ov_device = "CPU"
+                try:
+                    from anidub.utils.device import resolve_ov_device
+                    ov_device = resolve_ov_device(requested_device)
+                except Exception:
+                    ov_device = "CPU"
+
+                token = os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACE_HUB_TOKEN")
+                # Parler-TTS has no stable OpenVINO runtime class in optimum-intel;
+                # use torch on CPU/CUDA/XPU when available. NPU is selected for
+                # OpenVINO-supported stages (ASR/translate/separation).
+                device = "cpu"
+                try:
+                    if torch.cuda.is_available() and ov_device == "GPU":
+                        device = "cuda:0"
+                    elif hasattr(torch, "xpu") and torch.xpu.is_available() and ov_device in {"GPU", "NPU", "AUTO"}:
+                        device = "xpu"
+                except Exception:
+                    device = "cpu"
+
                 try:
                     from parler_tts import ParlerTTSForConditionalGeneration  # type: ignore[import-not-found]
                 except Exception:  # pragma: no cover - fallback when parler_tts not installed
                     from transformers import ParlerTTSForConditionalGeneration
 
-                model_name = str(
-                    get(config, "tts.model", "ai4bharat/indic-parler-tts")
-                )
-                device = "cuda:0" if torch.cuda.is_available() else "cpu"
-                token = os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACE_HUB_TOKEN")
-                with model_download("Indic Parler-TTS model", model_name, "~3.5 GB"):
+                note = f"~3.5 GB, device={device}"
+                if requested_device.upper() == "NPU" and device == "cpu":
+                    note += " (NPU requested; Parler-TTS runs on CPU/XPU torch backend)"
+
+                with model_download("Indic Parler-TTS model", model_name, note):
                     model = ParlerTTSForConditionalGeneration.from_pretrained(
                         model_name, token=token
                     ).to(device)

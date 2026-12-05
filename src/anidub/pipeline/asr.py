@@ -1,7 +1,7 @@
 """ASR and word-timestamp stage.
 
-Phase 1: ``faster-whisper`` with a CTranslate2 INT8 model on CPU. Word-level
-timestamps are mandatory; sentence text is reconstructed from segment text.
+Supports OpenVINO (NPU/GPU/CPU) via optimum-intel Whisper, with faster-whisper
+as a fallback backend.
 """
 
 from __future__ import annotations
@@ -53,18 +53,89 @@ def transcript_from_dict(data: dict[str, Any]) -> Transcript:
     )
 
 
-def transcribe(
-    input_wav: str | Path,
-    config: dict[str, Any],
-    *,
-    cache_path: str | Path | None = None,
-) -> Transcript:
-    """Transcribe a WAV file, reusing ``cache_path`` when it exists."""
-    if cache_path is not None:
-        cached = Path(cache_path)
-        if cached.exists():
-            return transcript_from_dict(read_json(cached))
+def _transcribe_openvino(input_wav: str | Path, config: dict[str, Any]) -> Transcript:
+    """Transcribe using optimum-intel OpenVINO Whisper (NPU/GPU/CPU)."""
+    from transformers import AutoProcessor, pipeline
 
+    try:
+        from optimum.intel.openvino import OVModelForSpeechSeq2Seq  # type: ignore[import-not-found]
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError(
+            "OpenVINO ASR backend unavailable. Install: uv sync --extra asr-npu "
+            "(optimum-intel[openvino])."
+        ) from exc
+
+    from anidub.utils.device import resolve_ov_device
+
+    model_name = str(get(config, "asr.model", "openai/whisper-small.en"))
+    device = resolve_ov_device(str(get(config, "asr.device", "NPU")))
+    download_root = resolve_path(
+        str(get(config, "asr.download_root", ".cache/anidub/whisper"))
+    )
+    download_root.mkdir(parents=True, exist_ok=True)
+
+    with model_download("ASR model (OpenVINO)", model_name, f"device={device}"):
+        model = OVModelForSpeechSeq2Seq.from_pretrained(
+            model_name,
+            export=True,
+            device=device,
+            cache_dir=str(download_root),
+        )
+        processor = AutoProcessor.from_pretrained(model_name, cache_dir=str(download_root))
+
+    generate_kwargs = {
+        "task": "transcribe",
+        "language": str(get(config, "asr.language", "en")),
+    }
+    asr = pipeline(
+        "automatic-speech-recognition",
+        model=model,
+        tokenizer=processor.tokenizer,
+        feature_extractor=processor.feature_extractor,
+        generate_kwargs=generate_kwargs,
+    )
+    # Request word timestamps when supported; fall back to sentence timestamps.
+    result = None
+    warnings: list[str] = []
+    try:
+        result = asr(str(input_wav), return_timestamps="word")
+    except Exception:
+        try:
+            result = asr(str(input_wav), return_timestamps=True)
+            warnings.append("Word timestamps unavailable; used segment timestamps.")
+        except Exception:
+            result = asr(str(input_wav))
+            warnings.append("Timestamps unavailable; produced text only.")
+
+    text = str((result or {}).get("text", "") or "").strip()
+    chunks = (result or {}).get("chunks") or []
+    words: list[Word] = []
+    for chunk in chunks:
+        chunk_text = str(chunk.get("text", "") or "").strip()
+        ts = chunk.get("timestamp") or (None, None)
+        start = float(ts[0]) if ts and ts[0] is not None else 0.0
+        end = float(ts[1]) if ts and len(ts) > 1 and ts[1] is not None else start
+        if chunk_text:
+            words.append(Word(start=start, end=max(end, start), text=chunk_text, confidence=1.0))
+
+    duration = float(words[-1].end) if words else 0.0
+    if not words and text:
+        # Keep a single fallback line so downstream stages still work.
+        words = [Word(start=0.0, end=0.0, text=text, confidence=1.0)]
+        warnings.append("ASR returned no timestamps; used a single untimed segment.")
+
+    return Transcript(
+        text=text,
+        words=words,
+        language=str(get(config, "asr.language", "en")),
+        model=f"{model_name} (openvino:{device})",
+        duration=duration,
+        warnings=warnings,
+    )
+
+
+def _transcribe_faster_whisper(input_wav: str | Path, config: dict[str, Any]) -> Transcript:
+    """Transcribe using faster-whisper (CPU/CUDA)."""
     warnings: list[str] = []
     try:
         from faster_whisper import WhisperModel
@@ -79,11 +150,17 @@ def transcribe(
     )
     download_root.mkdir(parents=True, exist_ok=True)
 
+    device = str(get(config, "asr.device", "cpu"))
+    # faster-whisper doesn't support NPU; map to cpu.
+    if device.strip().upper() in {"NPU", "AUTO"}:
+        device = "cpu"
+    compute_type = str(get(config, "asr.compute_type", "int8"))
+
     with model_download("ASR model", model_name, "~500 MB for small.en"):
         model = WhisperModel(
             model_name,
-            device=str(get(config, "asr.device", "cpu")),
-            compute_type=str(get(config, "asr.compute_type", "int8")),
+            device=device,
+            compute_type=compute_type,
             cpu_threads=int(get(config, "asr.cpu_threads", 4)),
             download_root=str(download_root),
         )
@@ -115,3 +192,29 @@ def transcribe(
         duration=float(getattr(info, "duration", 0.0) or 0.0),
         warnings=warnings,
     )
+
+
+def transcribe(
+    input_wav: str | Path,
+    config: dict[str, Any],
+    *,
+    cache_path: str | Path | None = None,
+) -> Transcript:
+    """Transcribe a WAV file, reusing ``cache_path`` when it exists."""
+    if cache_path is not None:
+        cached = Path(cache_path)
+        if cached.exists():
+            return transcript_from_dict(read_json(cached))
+
+    backend = str(get(config, "asr.backend", "openvino")).lower()
+    if backend in {"openvino", "ov", "openvino_whisper", "npu"}:
+        try:
+            return _transcribe_openvino(input_wav, config)
+        except Exception as exc:
+            # Fall back to faster-whisper if OpenVINO path unavailable.
+            warnings = [f"OpenVINO ASR failed ({exc}); falling back to faster-whisper."]
+            result = _transcribe_faster_whisper(input_wav, config)
+            result.warnings = warnings + result.warnings
+            return result
+
+    return _transcribe_faster_whisper(input_wav, config)

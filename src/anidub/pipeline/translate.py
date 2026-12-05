@@ -141,10 +141,23 @@ def translate_batch(sentences: list[str], config: dict[str, Any]) -> list[str]:
     tgt_lang = str(get(config, "translation.tgt_lang", "hin_Deva"))
     batch_size = max(1, int(get(config, "translation.batch_size", 8)))
 
-    from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
+    from transformers import AutoTokenizer
 
-    with model_download("Translation model (IndicTrans2)", model_name, "~1 GB"):
-        processor = None
+    backend = str(get(config, "translation.backend", "onnx")).lower()
+    requested_device = str(get(config, "translation.device", "NPU"))
+    ov_device = "CPU"
+    try:
+        from anidub.utils.device import resolve_ov_device
+        ov_device = resolve_ov_device(requested_device)
+    except Exception:
+        ov_device = "CPU"
+
+    use_ov = backend in {"openvino", "ov", "npu"} or (backend == "onnx" and ov_device in {"NPU", "GPU"})
+    model = None
+    tokenizer = None
+    processor = None
+
+    with model_download("Translation model (IndicTrans2)", model_name, f"~1 GB, device={ov_device if use_ov else 'CPU'}"):
         try:
             try:
                 from IndicTransToolkit import IndicProcessor, IndicTransTokenizer  # type: ignore[import-not-found]
@@ -155,7 +168,15 @@ def translate_batch(sentences: list[str], config: dict[str, Any]) -> list[str]:
         except Exception:  # noqa: BLE001 - toolkit is optional on Windows
             tokenizer = AutoTokenizer.from_pretrained(model_name, trust_remote_code=True)
 
-        model = AutoModelForSeq2SeqLM.from_pretrained(model_name, trust_remote_code=True)
+        if use_ov:
+            try:
+                from optimum.intel.openvino import OVModelForSeq2SeqLM  # type: ignore[import-not-found]
+                model = OVModelForSeq2SeqLM.from_pretrained(model_name, export=True, device=ov_device)
+            except Exception:
+                use_ov = False
+        if model is None:
+            from transformers import AutoModelForSeq2SeqLM
+            model = AutoModelForSeq2SeqLM.from_pretrained(model_name, trust_remote_code=True)
 
     translated: list[str] = []
     for chunk in _batched(sentences, batch_size):
@@ -164,14 +185,22 @@ def translate_batch(sentences: list[str], config: dict[str, Any]) -> list[str]:
             if processor is not None
             else chunk
         )
-        inputs = tokenizer(
-            prepared,
-            src_lang=src_lang,
-            tgt_lang=tgt_lang,
-            return_tensors="pt",
-            padding=True,
-            truncation=True,
-        )
+        try:
+            inputs = tokenizer(
+                prepared,
+                src_lang=src_lang,
+                tgt_lang=tgt_lang,
+                return_tensors="pt",
+                padding=True,
+                truncation=True,
+            )
+        except TypeError:
+            inputs = tokenizer(
+                prepared,
+                return_tensors="pt",
+                padding=True,
+                truncation=True,
+            )
         generated = model.generate(**inputs, num_beams=5, max_length=256)
         decoded = tokenizer.batch_decode(
             generated,
@@ -199,9 +228,27 @@ def translate_with_nllb(
 
     from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
-    with model_download("Fallback translation model (NLLB)", name, "~2.4 GB"):
+    requested_device = str(get(config, "translation.device", "NPU"))
+    backend = str(get(config, "translation.backend", "onnx")).lower()
+    ov_device = "CPU"
+    try:
+        from anidub.utils.device import resolve_ov_device
+        ov_device = resolve_ov_device(requested_device)
+    except Exception:
+        ov_device = "CPU"
+    use_ov = backend in {"openvino", "ov", "npu"} or (backend == "onnx" and ov_device in {"NPU", "GPU"})
+
+    with model_download("Fallback translation model (NLLB)", name, f"~2.4 GB, device={ov_device if use_ov else 'CPU'}"):
         tokenizer = AutoTokenizer.from_pretrained(name)
-        model = AutoModelForSeq2SeqLM.from_pretrained(name)
+        model = None
+        if use_ov:
+            try:
+                from optimum.intel.openvino import OVModelForSeq2SeqLM  # type: ignore[import-not-found]
+                model = OVModelForSeq2SeqLM.from_pretrained(name, export=True, device=ov_device)
+            except Exception:
+                model = None
+        if model is None:
+            model = AutoModelForSeq2SeqLM.from_pretrained(name)
     forced_bos_token_id = tokenizer.convert_tokens_to_ids(tgt_lang)
 
     translated: list[str] = []

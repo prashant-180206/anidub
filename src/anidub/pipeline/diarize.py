@@ -550,17 +550,29 @@ def _run_pyannote(
     model = str(
         get(config, "diarization.model", "pyannote/speaker-diarization-community-1", )
     )
-    with model_download("Diarization model", model, "~100 MB"):
+    requested = str(get(config, "diarization.device", "NPU") or "NPU")
+    runtime_device = "cpu"
+    try:
+        import torch
+        ru = requested.strip().upper()
+        if ru == "GPU" and torch.cuda.is_available():
+            runtime_device = "cuda"
+        elif hasattr(torch, "xpu") and torch.xpu.is_available() and ru in {"NPU", "GPU", "AUTO"}:
+            runtime_device = "xpu"
+        # Intel NPU is not a native PyTorch device for pyannote.
+    except Exception:
+        runtime_device = "cpu"
+
+    with model_download("Diarization model", model, f"~100 MB, device={runtime_device} (requested={requested})"):
         pipeline = Pipeline.from_pretrained(model, token=token)
     if pipeline is None:
         raise RuntimeError(f"Could not load pyannote model: {model}")
 
-    device = str(get(config, "diarization.device", "cpu") or "cpu")
-    if device.lower() != "cpu":
+    if runtime_device != "cpu":
         try:
             import torch
 
-            pipeline.to(torch.device(device))
+            pipeline.to(torch.device(runtime_device))
         except (ImportError, RuntimeError, OSError, ValueError):
             pass  # CPU remains the safe default.
 

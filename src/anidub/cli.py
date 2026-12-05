@@ -87,16 +87,20 @@ def check_env() -> None:
     optional_modules = {
         "audio": ("numpy", "soundfile", "imageio_ffmpeg"),
         "asr": ("faster_whisper",),
+        "asr-npu": ("optimum.intel.openvino", "openvino"),
         "align": ("whisperx",),
         "diarize": ("pyannote.audio",),
         "separate": ("demucs", "audio_separator"),
         "separate-demucs": ("demucs",),
         "separate-onnx": ("audio_separator",),
+        "separate-npu": ("audio_separator", "openvino"),
         "translate": ("transformers", "optimum"),
+        "translate-npu": ("optimum.intel.openvino", "openvino"),
         "translate-toolkit": ("IndicTransToolkit",),
         "transliterate": ("indic_transliteration",),
         "transliterate-ai4bharat": ("ai4bharat_transliteration",),
         "tts": ("parler_tts", "transformers", "torch"),
+        "tts-npu": ("optimum.intel.openvino", "openvino", "parler_tts"),
         "ui": ("gradio",),
     }
     console.rule("[bold cyan]Optional extras[/bold cyan]")
@@ -116,7 +120,12 @@ def check_env() -> None:
             "[yellow]Hint:[/yellow] copy .env.example to .env and set HF_TOKEN "
             "(needed for gated pyannote diarization models)."
         )
-    status("NPU in v1", "unused - CPU-only inference on Windows and WSL", None)
+    try:
+        from anidub.utils.device import resolve_ov_device
+        ov = resolve_ov_device("NPU")
+        status("OpenVINO device (preferred NPU)", ov, ov == "NPU")
+    except Exception as exc:
+        status("OpenVINO device (preferred NPU)", f"unavailable ({exc})", False)
 
 
 @cli.command()

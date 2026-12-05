@@ -141,6 +141,7 @@ def launch_studio(
         cfg["tts"]["environment"] = environment
         cfg["tts"]["sample_rate_hz"] = int(sample_rate)
         cfg["tts"]["speed"] = float(speed)
+        cfg["tts"]["device"] = str(get(cfg, "tts.device", "NPU"))
         # persist studio tts choices
         write_json(ws / "studio_tts.json", cfg["tts"])
         return cfg

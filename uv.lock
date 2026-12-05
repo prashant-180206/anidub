@@ -142,6 +142,11 @@ align = [
 asr = [
     { name = "faster-whisper" },
 ]
+asr-npu = [
+    { name = "openvino" },
+    { name = "optimum-intel", extra = ["openvino"] },
+    { name = "transformers" },
+]
 audio = [
     { name = "imageio-ffmpeg" },
     { name = "numpy" },
@@ -161,11 +166,21 @@ separate = [
 separate-demucs = [
     { name = "demucs" },
 ]
+separate-npu = [
+    { name = "audio-separator" },
+    { name = "onnxruntime-openvino" },
+]
 separate-onnx = [
     { name = "audio-separator" },
 ]
 translate = [
     { name = "optimum", extra = ["onnxruntime"] },
+    { name = "sentencepiece" },
+    { name = "transformers" },
+]
+translate-npu = [
+    { name = "openvino" },
+    { name = "optimum-intel", extra = ["openvino"] },
     { name = "sentencepiece" },
     { name = "transformers" },
 ]
@@ -185,6 +200,15 @@ tts = [
     { name = "torch" },
     { name = "transformers" },
 ]
+tts-npu = [
+    { name = "openvino" },
+    { name = "optimum-intel", extra = ["openvino"] },
+    { name = "parler-tts" },
+    { name = "sentencepiece" },
+    { name = "soundfile" },
+    { name = "torch" },
+    { name = "transformers" },
+]
 ui = [
     { name = "gradio" },
 ]
@@ -193,6 +217,7 @@ ui = [
 requires-dist = [
     { name = "ai4bharat-transliteration", marker = "extra == 'transliterate-ai4bharat'", specifier = ">=0.5" },
     { name = "audio-separator", marker = "extra == 'separate'", specifier = ">=0.48" },
+    { name = "audio-separator", marker = "extra == 'separate-npu'", specifier = ">=0.48" },
     { name = "audio-separator", marker = "extra == 'separate-onnx'", specifier = ">=0.48" },
     { name = "click", specifier = ">=8.1" },
     { name = "demucs", marker = "extra == 'separate'", specifier = ">=4.0" },
@@ -205,9 +230,18 @@ requires-dist = [
     { name = "indictranstoolkit", marker = "extra == 'translate-toolkit'" },
     { name = "numpy", specifier = ">=2.4.6" },
     { name = "numpy", marker = "extra == 'audio'", specifier = ">=2.1" },
+    { name = "onnxruntime-openvino", marker = "sys_platform == 'linux' and extra == 'separate-npu'", specifier = ">=1.18" },
+    { name = "onnxruntime-openvino", marker = "sys_platform == 'win32' and extra == 'separate-npu'", specifier = ">=1.18" },
+    { name = "openvino", marker = "extra == 'asr-npu'", specifier = ">=2024.0" },
+    { name = "openvino", marker = "extra == 'translate-npu'", specifier = ">=2024.0" },
+    { name = "openvino", marker = "extra == 'tts-npu'", specifier = ">=2024.0" },
     { name = "optimum", extras = ["onnxruntime"], marker = "extra == 'translate'", specifier = ">=1.19" },
+    { name = "optimum-intel", extras = ["openvino"], marker = "extra == 'asr-npu'", specifier = ">=1.20" },
+    { name = "optimum-intel", extras = ["openvino"], marker = "extra == 'translate-npu'", specifier = ">=1.20" },
+    { name = "optimum-intel", extras = ["openvino"], marker = "extra == 'tts-npu'", specifier = ">=1.20" },
     { name = "parler-tts", git = "https://github.com/huggingface/parler-tts.git" },
     { name = "parler-tts", marker = "extra == 'tts'", git = "https://github.com/huggingface/parler-tts.git" },
+    { name = "parler-tts", marker = "extra == 'tts-npu'", git = "https://github.com/huggingface/parler-tts.git" },
     { name = "pyannote-audio", marker = "extra == 'diarize'", specifier = ">=4.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
     { name = "python-dotenv", specifier = ">=1.0" },
@@ -215,17 +249,24 @@ requires-dist = [
     { name = "rich", specifier = ">=13.7" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.6" },
     { name = "sentencepiece", marker = "extra == 'translate'", specifier = ">=0.2" },
+    { name = "sentencepiece", marker = "extra == 'translate-npu'", specifier = ">=0.2" },
     { name = "sentencepiece", marker = "extra == 'tts'", specifier = ">=0.2" },
+    { name = "sentencepiece", marker = "extra == 'tts-npu'", specifier = ">=0.2" },
     { name = "soundfile", specifier = ">=0.14.0" },
     { name = "soundfile", marker = "extra == 'audio'", specifier = ">=0.12" },
     { name = "soundfile", marker = "extra == 'tts'", specifier = ">=0.12" },
+    { name = "soundfile", marker = "extra == 'tts-npu'", specifier = ">=0.12" },
     { name = "torch", marker = "extra == 'tts'", specifier = ">=2.0" },
+    { name = "torch", marker = "extra == 'tts-npu'", specifier = ">=2.0" },
     { name = "transformers", specifier = "==4.49.0" },
+    { name = "transformers", marker = "extra == 'asr-npu'", specifier = ">=4.44" },
     { name = "transformers", marker = "extra == 'translate'", specifier = ">=4.44" },
+    { name = "transformers", marker = "extra == 'translate-npu'", specifier = ">=4.44" },
     { name = "transformers", marker = "extra == 'tts'", specifier = ">=4.46.1" },
+    { name = "transformers", marker = "extra == 'tts-npu'", specifier = ">=4.46.1" },
     { name = "whisperx", marker = "extra == 'align'", specifier = ">=3.8.4" },
 ]
-provides-extras = ["audio", "dev", "asr", "align", "diarize", "separate", "separate-demucs", "separate-onnx", "translate", "translate-toolkit", "transliterate", "transliterate-ai4bharat", "tts", "ui"]
+provides-extras = ["audio", "dev", "asr", "asr-npu", "align", "diarize", "separate", "separate-npu", "separate-demucs", "separate-onnx", "translate", "translate-npu", "translate-toolkit", "transliterate", "transliterate-ai4bharat", "tts", "tts-npu", "ui"]
 
 [[package]]
 name = "annotated-doc"
@@ -1619,6 +1660,19 @@ wheels = [
 ]
 
 [[package]]
+name = "ninja"
+version = "1.13.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/ac/92/410b7917d16ab54c04b05cc32b9284803671d91cf79d33be6009c28d4ea8/ninja-1.13.2.tar.gz", hash = "sha256:525bfa3fc88aa30a4467df270fd5be6f9fcae8061d54d4df74ea1dc5abd5a975", size = 243739, upload-time = "2026-08-30T15:49:51.897Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/6e/53/ebfed7b689c338dd8ebeec9c0730c8d56821292f14e2536e5f3ef1a05744/ninja-1.13.2-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:65a24341b5ac09fcadcc37082660be40a94174e51a937fabf6e2cae26225fa2c", size = 183365, upload-time = "2026-08-30T15:49:34.53Z" },
+    { url = "https://files.pythonhosted.org/packages/f5/5f/c511f2952f94ab2966d60edd9c34e744ea32f2724b1184b62270bde55b3a/ninja-1.13.2-py3-none-musllinux_1_2_x86_64.whl", hash = "sha256:915bd482c4be41c75120fd67a22e0bb3f0fbb3bbc5f95b89787deadd59e27ef2", size = 544460, upload-time = "2026-08-30T15:49:46.29Z" },
+    { url = "https://files.pythonhosted.org/packages/79/e7/fb0e828e89ac77ef77183a0834f17c4108e66088732fed86a3cc3c776a7a/ninja-1.13.2-py3-none-win32.whl", hash = "sha256:792cadbb9decfd1f776d4d0a6930feb46d08302eb57c176bcf26b09de5748e9f", size = 270319, upload-time = "2026-08-30T15:49:47.942Z" },
+    { url = "https://files.pythonhosted.org/packages/3f/dd/3766b5f4d32e8a9b97d195496b0b01fbbe2e1a41669dab0cd6492a6ce199/ninja-1.13.2-py3-none-win_amd64.whl", hash = "sha256:1293f4078278b70d0ee4b6cc8f3a9e030656c9b2f59909970343c4fe76070118", size = 311798, upload-time = "2026-08-30T15:49:49.351Z" },
+    { url = "https://files.pythonhosted.org/packages/b7/8d/59a31fa508070d042571d9d226b541a21000756817313f397da22287ad34/ninja-1.13.2-py3-none-win_arm64.whl", hash = "sha256:1db9852e528efa7702f5123969f86678663e46d57ff28ab13f5fd84d64a85fb1", size = 290620, upload-time = "2026-08-30T15:49:50.639Z" },
+]
+
+[[package]]
 name = "nltk"
 version = "3.10.4"
 source = { registry = "https://pypi.org/simple" }
@@ -1632,6 +1686,28 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/3a/cb/bbaa9be58e95d21729c6b9194376610230e0755f6de0bf38b6acc0dce079/nltk-3.10.4.tar.gz", hash = "sha256:44679f4e9220abfd496d2c8cdb22f8425ccbe557604f9aa5cacb1c44003dabc1", size = 4300570, upload-time = "2026-10-21T11:34:35.851Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/a2/04/e7816813e409ca874ba2fcc35455db0e4130b79eb277e1f9edd270ca3c69/nltk-3.10.4-py3-none-any.whl", hash = "sha256:769ba5413f265b7d3e87cd163cc28efa01e29eeef8bb6080bc907949d9fcfb51", size = 1722994, upload-time = "2026-10-21T11:34:27.975Z" },
+]
+
+[[package]]
+name = "nncf"
+version = "3.5.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "networkx" },
+    { name = "ninja" },
+    { name = "numpy" },
+    { name = "openvino-telemetry" },
+    { name = "packaging" },
+    { name = "psutil" },
+    { name = "pydot" },
+    { name = "rich" },
+    { name = "safetensors" },
+    { name = "scikit-learn" },
+    { name = "scipy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/75/73/ed51a43d8d1b9aa5f8ec0ed6f184de00ab432fbfb00179b5b61a228d997b/nncf-3.5.0.tar.gz", hash = "sha256:7bb56b21f8722f9a57789645441af17ee4df77b4d521b8ba87efe2e5fb0fa953", size = 567333, upload-time = "2026-12-01T06:57:02.962Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/6c/83/0969cd7cd2b225acb5118f1d19d90e741f7957f09a57b2802125b3a370cf/nncf-3.5.0-py3-none-any.whl", hash = "sha256:29cfd03c1b3f80a182f9f6f60769ab343e4b83c5c5b89d03d204162c95a44839", size = 805050, upload-time = "2026-12-01T06:57:01.838Z" },
 ]
 
 [[package]]
@@ -1878,6 +1954,22 @@ wheels = [
 ]
 
 [[package]]
+name = "onnxruntime-openvino"
+version = "1.24.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "flatbuffers" },
+    { name = "numpy" },
+    { name = "packaging" },
+    { name = "protobuf" },
+    { name = "sympy" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/99/16/69ca742f0b65c40d4de3ff44bb6abc23c47b23e932bc901116176ae69922/onnxruntime_openvino-1.24.1-cp311-cp311-manylinux_2_28_x86_64.whl", hash = "sha256:3007c803634cc69c6d52af1dea7ce729d9bb62b9a11070fd2f959119199007a8", size = 84430935, upload-time = "2026-02-26T13:44:32.193Z" },
+    { url = "https://files.pythonhosted.org/packages/aa/73/619bb416bbfc40aebdd493fd6800d2637359294fe683d8a6bae3ff8d869a/onnxruntime_openvino-1.24.1-cp311-cp311-win_amd64.whl", hash = "sha256:8042698232bf67f1f6b219c2b07728d7ae7ddff17d8524588de3675480609aef", size = 13655357, upload-time = "2026-02-26T13:44:35.555Z" },
+]
+
+[[package]]
 name = "opentelemetry-api"
 version = "1.45.2"
 source = { registry = "https://pypi.org/simple" }
@@ -2022,6 +2114,40 @@ wheels = [
 ]
 
 [[package]]
+name = "openvino"
+version = "2026.5.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+    { name = "openvino-telemetry" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/48/b3/90bf319d724421f028e23a0ce175e4d4a7c18e7235e635cf95cc267a52a3/openvino-2026.5.0-23836-cp311-cp311-manylinux_2_28_x86_64.whl", hash = "sha256:8cd1463a43b83c481f22dbdb661da9d8e8d8a59435a0f37ce2e877c624671778", size = 59633069, upload-time = "2026-11-30T09:50:58.627Z" },
+    { url = "https://files.pythonhosted.org/packages/81/60/12412497e141867725ef3115f84a22ea62fc89e1e3a88e5c219c0e6a15a9/openvino-2026.5.0-23836-cp311-cp311-win_amd64.whl", hash = "sha256:cd08d30cc1838dbec03bd5c541a6d5edbf4f6b7ca1b5334b507d101de7ef2049", size = 86798510, upload-time = "2026-11-30T09:51:07.181Z" },
+]
+
+[[package]]
+name = "openvino-telemetry"
+version = "2026.5.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/a2/bf/76920d5b652e4a7274f4d63e1e12daf2c8265ead36bba02be81563513c0a/openvino_telemetry-2026.5.1.tar.gz", hash = "sha256:52524b9c3b483c2fa78c9d542f4a181f26edeef6a07a21d0690a91e4eb7da1aa", size = 21709, upload-time = "2026-12-02T09:43:45.085Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ce/1b/9d0d1df4de2a1980a79568a7f2609a75c905112b6af3bd184ae5e548696e/openvino_telemetry-2026.5.1-py3-none-any.whl", hash = "sha256:84f5bebf40a70fd442c78fdd7b2c62087cee05594610c538c85917819a6a65cf", size = 28071, upload-time = "2026-12-02T09:43:44.161Z" },
+]
+
+[[package]]
+name = "openvino-tokenizers"
+version = "2026.5.0.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "openvino" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/83/b7/6fa297cf8bb8cf2e08af8f02222d73b399aa7264d19819192f497c7ff075/openvino_tokenizers-2026.5.0.0-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:1ee33d81c67272b21bbb7146142cb1d5d7b69ab58ff30240927cc4d245503d46", size = 1858092, upload-time = "2026-11-30T11:13:35.292Z" },
+    { url = "https://files.pythonhosted.org/packages/a4/16/f2819007b5db945f5ca59269fe885eb425431f6f88bf0752433c9f3457b9/openvino_tokenizers-2026.5.0.0-py3-none-win_amd64.whl", hash = "sha256:020adbc841f65cb52b396a84a2dc62a816fd06a4c928ef2e1ecc3e3c91c6d19c", size = 1560950, upload-time = "2026-11-30T11:13:37.82Z" },
+]
+
+[[package]]
 name = "optimum"
 version = "2.1.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2040,6 +2166,27 @@ wheels = [
 [package.optional-dependencies]
 onnxruntime = [
     { name = "optimum-onnx", extra = ["onnxruntime"] },
+]
+
+[[package]]
+name = "optimum-intel"
+version = "1.27.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "optimum-onnx" },
+    { name = "torch" },
+    { name = "transformers" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/0e/54/8fc32bb4efc0dd03d4cbb5e3d42ddb36182c3c96a73ca3b64e7a40c6153e/optimum_intel-1.27.0.tar.gz", hash = "sha256:06c2b38c90912d231677118888388b8e8b073f8bd240e9e1279f48708341b3de", size = 332633, upload-time = "2025-12-23T16:41:47.53Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e7/f9/5f11670f3f92a9ec23e100c44abb65361045d118e0b7d2989a74598fbd62/optimum_intel-1.27.0-py3-none-any.whl", hash = "sha256:a999059367a131a419c85bc24978c89969612a8994df0d87412d04c5a2c18fe7", size = 371851, upload-time = "2025-12-23T16:41:45.655Z" },
+]
+
+[package.optional-dependencies]
+openvino = [
+    { name = "nncf" },
+    { name = "openvino" },
+    { name = "openvino-tokenizers" },
 ]
 
 [[package]]
@@ -2470,6 +2617,18 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/16/6c/db4e98b5b62545e0238c5a4fad6fe434e0e03c178983997224e7794c2181/pydload-1.0.9.tar.gz", hash = "sha256:6e3980aa775f980c3624642d7ccd6fd119883b0889ac466e44ff138a08ac7ec9", size = 4149, upload-time = "2020-12-01T08:40:53.206Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/88/08/001d390cb7b246a1265d9f1a24f9b08637c37fb9b0cfcb55f528d2aeb4c5/pydload-1.0.9-py2.py3-none-any.whl", hash = "sha256:5b786a47afee22270b8aa04c57217ee3a27197b2631430e7530fd89a60849453", size = 16037, upload-time = "2020-12-01T08:40:51.749Z" },
+]
+
+[[package]]
+name = "pydot"
+version = "4.0.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pyparsing" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/50/35/b17cb89ff865484c6a20ef46bf9d95a5f07328292578de0b295f4a6beec2/pydot-4.0.1.tar.gz", hash = "sha256:c2148f681c4a33e08bf0e26a9e5f8e4099a82e0e2a068098f32ce86577364ad5", size = 162594, upload-time = "2025-06-17T20:09:56.454Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/7e/32/a7125fb28c4261a627f999d5fb4afff25b523800faed2c30979949d6facd/pydot-4.0.1-py3-none-any.whl", hash = "sha256:869c0efadd2708c0be1f916eb669f3d664ca684bc57ffb7ecc08e70d5e93fee6", size = 37087, upload-time = "2025-06-17T20:09:55.25Z" },
 ]
 
 [[package]]

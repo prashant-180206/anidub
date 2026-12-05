@@ -29,6 +29,11 @@ dev = [
 asr = [
     "faster-whisper>=1.2",
 ]
+asr-npu = [
+    "optimum-intel[openvino]>=1.20",
+    "openvino>=2024.0",
+    "transformers>=4.44",
+]
 # Optional alignment/fallback extras; not needed for the default CPU path.
 align = [
     "whisperx>=3.8.4",
@@ -42,6 +47,11 @@ separate = [
     "demucs>=4.0",
     "audio-separator>=0.48",
 ]
+separate-npu = [
+    "audio-separator>=0.48",
+    "onnxruntime-openvino>=1.18; sys_platform == 'win32'",
+    "onnxruntime-openvino>=1.18; sys_platform == 'linux'",
+]
 separate-demucs = [
     "demucs>=4.0",
 ]
@@ -52,6 +62,12 @@ translate = [
     "transformers>=4.44",
     "sentencepiece>=0.2",
     "optimum[onnxruntime]>=1.19",
+]
+translate-npu = [
+    "transformers>=4.44",
+    "sentencepiece>=0.2",
+    "optimum-intel[openvino]>=1.20",
+    "openvino>=2024.0",
 ]
 # IndicTransToolkit builds a C extension that needs the full Windows SDK.
 # Optional on Windows; the translate stage falls back to AutoTokenizer without it.
@@ -68,6 +84,15 @@ transliterate-ai4bharat = [
 ]
 tts = [
     "parler-tts @ git+https://github.com/huggingface/parler-tts.git",
+    "transformers>=4.46.1",
+    "torch>=2.0",
+    "sentencepiece>=0.2",
+    "soundfile>=0.12",
+]
+tts-npu = [
+    "parler-tts @ git+https://github.com/huggingface/parler-tts.git",
+    "optimum-intel[openvino]>=1.20",
+    "openvino>=2024.0",
     "transformers>=4.46.1",
     "torch>=2.0",
     "sentencepiece>=0.2",

@@ -252,10 +252,24 @@ def _run_audio_separator(
             "output_format": str(get(config, "separation.output_format", "WAV")),
             "use_soundfile": True,
         }
+        # Prefer OpenVINO/NPU execution provider when requested.
+        requested_device = str(get(config, "separation.device", "NPU")).upper()
+        if requested_device in {"NPU", "GPU", "CPU", "AUTO"}:
+            # audio-separator/onnxruntime provider naming
+            provider_map = {
+                "NPU": ["OpenVINOExecutionProvider", "CPUExecutionProvider"],
+                "GPU": ["OpenVINOExecutionProvider", "CPUExecutionProvider"],
+                "CPU": ["CPUExecutionProvider"],
+                "AUTO": ["OpenVINOExecutionProvider", "CPUExecutionProvider"],
+            }
+            desired["inference_execution_provider"] = provider_map.get(requested_device, ["CPUExecutionProvider"])
+            # Pass device type for OpenVINO EP where supported.
+            ov_device = {"NPU": "NPU", "GPU": "GPU", "CPU": "CPU", "AUTO": "NPU"}.get(requested_device, "CPU")
+            desired["provider_options"] = [{"device_type": ov_device, "precision": "FP16"}, {}]
         accepted = inspect.signature(Separator.__init__).parameters
         kwargs = {key: value for key, value in desired.items() if key in accepted}
         separator = Separator(**kwargs)
-        with model_download("Separation model", model, "~170 MB ONNX"):
+        with model_download("Separation model", model, f"~170 MB ONNX, device={get(config,'separation.device','NPU')}"):
             separator.load_model(model_filename=model)
 
         outputs = separator.separate(str(source))

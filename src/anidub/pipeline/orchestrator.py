@@ -21,13 +21,13 @@ from anidub.utils.metrics import word_error_rate
 
 STAGES: list[tuple[str, str]] = [
     ("ingest", "implemented - ffmpeg WAV extraction"),
-    ("separate", "implemented - ONNX MDX-Net Voc_FT via audio-separator"),
-    ("asr", "implemented - faster-whisper int8 word timestamps"),
-    ("diarize", "implemented - pyannote community-1 exclusive + embedding refine"),
+    ("separate", "implemented - ONNX MDX-Net Voc_FT (OpenVINO/NPU) + demucs fallback"),
+    ("asr", "implemented - Whisper OpenVINO (NPU/GPU/CPU) with faster-whisper fallback"),
+    ("diarize", "implemented - pyannote community-1 (torch CPU/XPU/CUDA; NPU not native)"),
     ("merge", "implemented - local word-to-line grouping"),
-    ("translate", "implemented - IndicTrans2 Hindi (Devanagari)"),
+    ("translate", "implemented - IndicTrans2/NLLB OpenVINO (NPU/GPU/CPU)"),
     ("hinglish", "implemented - Hindi SRT/ASS/JSON writers"),
-    ("tts", "implemented - Indic Parler-TTS preset voice, no cloning"),
+    ("tts", "implemented - Indic Parler-TTS preset voice (torch; NPU via OpenVINO not available)"),
     ("timing", "implemented - rubberband/atempo duration fit"),
     ("mix", "implemented - BGM duck + loudnorm + mux"),
     ("subtitles", "implemented - English SRT/ASS/JSON writers"),

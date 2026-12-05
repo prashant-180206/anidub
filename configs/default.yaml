@@ -28,30 +28,31 @@ output:
 
 separation:
   enabled: true
-  backend: demucs                      # demucs | onnx_mdx_net_voc_ft_int8 | none
-  # Used only when the primary backend is missing or fails.
-  fallback_backend: onnx_mdx_net_voc_ft_int8
+  backend: onnx_mdx_net_voc_ft_int8    # NPU-friendly ONNX MDX-Net via OpenVINO EP
+  # Fallback if ONNX/OpenVINO path fails.
+  fallback_backend: demucs
+  device: NPU                          # NPU | GPU | CPU | AUTO (for ONNX/OpenVINO backend)
   demucs_model: htdemucs
   demucs_device: cpu
   demucs_shifts: 1                     # raise to 2-4 for better quality at 2-4x the cost
   demucs_jobs: 0
-  model_filename: UVR-MDX-NET-Voc_FT.onnx  # ONNX fallback only
-  model_dir: .cache/anidub/models          # ONNX fallback cache
+  model_filename: UVR-MDX-NET-Voc_FT.onnx  # ONNX/OpenVINO backend
+  model_dir: .cache/anidub/models          # ONNX model cache
   output_format: WAV
   sample_rate_hz: 48000
   mode: duck_bgm                       # remove_bgm | duck_bgm | keep_bgm
   # Legacy alias for mixing.bg_gain_db_ducked; keep for old configs only.
   bg_duck_db: -12
   # If separation fails, keep the source audio as a quiet bed instead of silence.
-  fallback_bgm_from_source: true
+  fallback_bgm_from_source: false
   compare_asr_wer: true
   wer_fallback_threshold: 0.35
 
 asr:
-  backend: faster_whisper
-  model: small.en                      # base.en for drafts, small.en default, medium.en slow
+  backend: openvino                    # openvino (NPU/GPU/CPU) | faster_whisper
+  model: openai/whisper-small.en       # OpenVINO-exportable Whisper model
   download_root: .cache/anidub/whisper
-  device: cpu
+  device: NPU                          # NPU | GPU | CPU | AUTO (uses NPU when available)
   compute_type: int8
   cpu_threads: 4
   beam_size: 5
@@ -67,7 +68,7 @@ diarization:
   # assigning ASR words to speakers.
   model: pyannote/speaker-diarization-community-1
   token_env: HF_TOKEN
-  device: cpu
+  device: NPU                          # requested; pyannote uses torch (CPU/XPU/CUDA). NPU used where OpenVINO is supported.
   num_speakers: null                   # set e.g. 2-4 if known
   min_speakers: 2
   max_speakers: 4                      # voice arsenal is 4; avoids voice splits
@@ -102,7 +103,8 @@ translation:
   # enabled to use Meta's non-gated NLLB model when access is denied.
   fallback_model: facebook/nllb-200-distilled-600M
   nllb_tgt_lang: hin_Deva
-  backend: onnx                        # onnx | transformers
+  backend: openvino                    # openvino (NPU/GPU/CPU) | transformers
+  device: NPU                          # NPU | GPU | CPU | AUTO
   batch_size: 8
   context_lines: 1
   glossary: configs/glossary.yaml
@@ -142,6 +144,7 @@ hinglish:
 
 tts:
   backend: indic_parler
+  device: NPU                          # NPU | GPU | CPU | AUTO (OpenVINO when available)
   no_voice_cloning: true
   model: ai4bharat/indic-parler-tts
   sample_rate_hz: 44100
