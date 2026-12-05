@@ -23,9 +23,10 @@ def test_spoken_text_prefers_devanagari() -> None:
     assert spoken_text(line) == "तुम कैसे हो?"
 
 
-def test_spoken_text_falls_back_to_roman_then_english() -> None:
+def test_spoken_text_prefers_translated_over_english() -> None:
     assert spoken_text(_line(text_hi_roman="tum kaise ho?")) == "tum kaise ho?"
-    assert spoken_text(_line()) == "How are you?"
+    # Never dub the original English when translation is missing.
+    assert spoken_text(_line()) == ""
 
 
 def test_audio_filename_changes_with_text() -> None:
@@ -47,7 +48,7 @@ def test_load_tts_cache_rejects_audio_from_old_text(tmp_path) -> None:
     cache.write_text(
         json.dumps(
             {
-                "voice_map": {"SPEAKER_00": "hf_alpha"},
+                "voice_map": {"SPEAKER_00": "Divya"},
                 "paths": {"1": str(old)},
             }
         ),
@@ -83,3 +84,14 @@ def test_load_tts_cache_accepts_matching_audio(tmp_path) -> None:
     result = load_tts_cache(cache, [line], config)
 
     assert result.paths == {1: fresh}
+
+
+def test_build_description_uses_expressive_prompt() -> None:
+    from anidub.config import load_config
+    from anidub.pipeline.tts import _build_description
+
+    config = load_config("configs/default.yaml")
+    desc = _build_description("Divya", config)
+    assert "Divya" in desc
+    assert "expressive" in desc.lower()
+    assert "very high quality" in desc.lower()

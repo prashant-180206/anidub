@@ -1,11 +1,13 @@
 """Preset-voice TTS stage.
 
-Phase 3: Kokoro-82M with fixed voices mapped per diarized speaker. There is no
-voice cloning and no reference audio: the speaker ID selects a voice from the
-configured arsenal.
+Phase 3: ai4bharat/indic-parler-tts with a fixed speaker voice and an
+expressive description prompt. There is no voice cloning and no reference
+audio: the speaker ID selects a configured voice (defaults to one voice).
 """
 
 from __future__ import annotations
+
+import os
 
 from dataclasses import dataclass, field
 from hashlib import sha1
@@ -19,7 +21,7 @@ from anidub.models import Line
 from anidub.utils.cache import ensure_dir, read_json
 from anidub.utils.download import model_download
 
-DEFAULT_VOICE = "hf_alpha"
+DEFAULT_VOICE = "Divya"
 
 
 @dataclass(slots=True)
@@ -43,14 +45,19 @@ def voice_for_speaker(speaker: str, config: dict[str, Any]) -> str:
 
 
 def spoken_text(line: Line) -> str:
-    """Pick the text sent to Kokoro.
+    """Pick the text sent to the TTS model.
 
-    Kokoro's Hindi G2P phonemises Devanagari far more reliably than
-    ITRANS-style Roman Hinglish (which needs a lossy transliteration step), so
-    the Devanagari translation is preferred. Roman text is only a fallback for
-    older caches and English is the last resort.
+    Indic Parler-TTS expects the translated Hindi text (Devanagari). Do NOT
+    fall back to the original English source, otherwise the dub speaks the
+    source language instead of the translation.
     """
-    return line.text_hi_dev or line.text_hi_roman or line.text_en
+    text = (line.text_hi_dev or "").strip()
+    if text:
+        return text
+    roman = (line.text_hi_roman or "").strip()
+    if roman:
+        return roman
+    return ""
 
 
 def _audio_filename(line: Line, text: str, speed: float) -> str:
@@ -78,7 +85,7 @@ def load_tts_cache(
 
     Cached paths are only accepted when their content hash matches the current
     spoken text, voice, and speed. This is what forces audio generated from old
-    Roman text to be replaced after switching the voice model to Devanagari.
+    text to be replaced after switching the voice model or prompt.
     """
     cfg = config or {}
     data = read_json(path)
@@ -115,12 +122,39 @@ def load_tts_cache(
     )
 
 
+def _build_description(voice: str, config: dict[str, Any]) -> str:
+    """Build an expressive Indic Parler-TTS description prompt.
+
+    The prompt uses control parameters (pitch, pace, expressivity, quality,
+    environment) to add expressiveness, as supported by the model.
+    """
+    template = get(config, "tts.description_template")
+    if template:
+        return str(template).format(voice=voice)
+
+    expressivity = str(get(config, "tts.expressivity", "very expressive and animated"))
+    pace = str(get(config, "tts.pace", "moderate"))
+    pitch = str(get(config, "tts.pitch", "slightly high"))
+    environment = str(
+        get(
+            config,
+            "tts.environment",
+            "close-sounding with minimal background noise",
+        )
+    )
+    return (
+        f"{voice}'s voice is clear, {expressivity}, with a {pace} pace and "
+        f"{pitch} pitch. The recording is of very high quality, in a "
+        f"{environment}."
+    )
+
+
 def synthesize_lines(
     lines: list[Line],
     workspace: str | Path,
     config: dict[str, Any],
 ) -> TTSResult:
-    """Render one cached WAV per line using a preset Kokoro voice."""
+    """Render one cached WAV per line using a preset Indic Parler-TTS voice."""
     directory = ensure_dir(Path(workspace) / "tts")
     warnings: list[str] = []
     paths: dict[int, Path] = {}
@@ -129,11 +163,20 @@ def synthesize_lines(
         for speaker in {line.speaker for line in lines}
     }
 
-    pipeline = None
+    model = None
+    tokenizer = None
+    description_tokenizer = None
+    device = None
     speed = float(get(config, "tts.speed", 1.0))
     for line in lines:
         text = spoken_text(line)
         if not text.strip():
+            continue
+        if not (line.text_hi_dev or "").strip():
+            # Avoid silently dubbing the original English when translation is missing.
+            warnings.append(
+                f"Line {line.id} has no Hindi translation; skipping TTS for this line."
+            )
             continue
         line.voice_id = voice_map[line.speaker]
         target = line_audio_path(directory, line, text, speed)
@@ -142,44 +185,75 @@ def synthesize_lines(
             continue
 
         try:
-            if pipeline is None:
-                from kokoro import KPipeline
+            if model is None:
+                import torch
+                from transformers import AutoTokenizer
 
-                with model_download("Kokoro voice model", "hexgrad/Kokoro-82M", "~300 MB"):
-                    pipeline = KPipeline(
-                        lang_code=str(get(config, "tts.lang_code", "h"))
+                try:
+                    from parler_tts import ParlerTTSForConditionalGeneration  # type: ignore[import-not-found]
+                except Exception:  # pragma: no cover - fallback when parler_tts not installed
+                    from transformers import ParlerTTSForConditionalGeneration
+
+                model_name = str(
+                    get(config, "tts.model", "ai4bharat/indic-parler-tts")
+                )
+                device = "cuda:0" if torch.cuda.is_available() else "cpu"
+                token = os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACE_HUB_TOKEN")
+                with model_download("Indic Parler-TTS model", model_name, "~3.5 GB"):
+                    model = ParlerTTSForConditionalGeneration.from_pretrained(
+                        model_name, token=token
+                    ).to(device)
+                    tokenizer = AutoTokenizer.from_pretrained(model_name, token=token)
+                    description_tokenizer = AutoTokenizer.from_pretrained(
+                        model.config.text_encoder._name_or_path, token=token
                     )
-            chunks = pipeline(
-                text,
-                voice=line.voice_id,
-                speed=speed,
+
+            assert tokenizer is not None
+            assert description_tokenizer is not None
+            assert model is not None
+            assert device is not None
+
+            description = _build_description(line.voice_id, config)
+            description_inputs = description_tokenizer(
+                description, return_tensors="pt"
+            ).to(device)
+            prompt_inputs = tokenizer(text, return_tensors="pt").to(device)
+
+            generation = model.generate(
+                input_ids=description_inputs.input_ids,
+                attention_mask=description_inputs.attention_mask,
+                prompt_input_ids=prompt_inputs.input_ids,
+                prompt_attention_mask=prompt_inputs.attention_mask,
             )
-            audio_parts = [chunk[2] for chunk in chunks]
-            if not audio_parts:
-                raise RuntimeError("Kokoro produced no audio")
-
-            if hasattr(audio_parts[0], "detach"):
-                audio = audio_parts[0].detach().cpu().numpy()
-                if len(audio_parts) > 1:
-                    import numpy as np
-
-                    audio = np.concatenate(
-                        [part.detach().cpu().numpy() for part in audio_parts]
-                    )
-            else:
-                import numpy as np
-
-                audio = np.concatenate(audio_parts)
-
-            sf.write(
-                target,
-                audio,
-                int(get(config, "tts.sample_rate_hz", 24000)),
+            audio = generation.cpu().numpy().squeeze()
+            sample_rate = int(
+                get(config, "tts.sample_rate_hz", model.config.sampling_rate)
             )
+            sf.write(target, audio, sample_rate)
             paths[line.id] = target
         except Exception as exc:  # noqa: BLE001 - TTS must not block subtitle output
-            warnings.append(f"TTS failed for line {line.id}: {exc}")
+            msg = f"TTS failed for line {line.id}: {exc}"
+            warnings.append(msg)
+            try:
+                from anidub.utils.logging import console
+                console.print(f"[red]- {msg}[/red]")
+            except Exception:
+                pass
             target.unlink(missing_ok=True)
+            # If the backend is missing/misconfigured, fail fast with a clear message.
+            if model is None:
+                hint = (
+                    "TTS backend unavailable. Install TTS deps (uv sync --extra tts) "
+                    "and ensure HF_TOKEN has access to ai4bharat/indic-parler-tts "
+                    "(accept the model terms on Hugging Face)."
+                )
+                warnings.append(hint)
+                try:
+                    from anidub.utils.logging import console
+                    console.print(f"[yellow]Hint:[/yellow] {hint}")
+                except Exception:
+                    pass
+                break
 
     if not paths:
         warnings.append("No line audio was generated; timing and mixing are skipped.")

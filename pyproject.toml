@@ -10,6 +10,10 @@ dependencies = [
     "PyYAML>=6.0",
     "python-dotenv>=1.0",
     "rich>=13.7",
+    "numpy>=2.4.6",
+    "soundfile>=0.14.0",
+    "parler-tts",
+    "transformers==4.49.0",
 ]
 
 [project.optional-dependencies]
@@ -63,8 +67,10 @@ transliterate-ai4bharat = [
     "ai4bharat-transliteration>=0.5",
 ]
 tts = [
-    "kokoro>=0.9.2",
-    "misaki[en]>=0.9",
+    "parler-tts @ git+https://github.com/huggingface/parler-tts.git",
+    "transformers>=4.46.1",
+    "torch>=2.0",
+    "sentencepiece>=0.2",
     "soundfile>=0.12",
 ]
 ui = [
@@ -78,6 +84,9 @@ anidub = "anidub.cli:cli"
 requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
 
+[tool.hatch.metadata]
+allow-direct-references = true
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/anidub"]
 
@@ -88,6 +97,16 @@ environments = [
     "sys_platform == 'win32'",
     "sys_platform == 'linux' and platform_machine == 'x86_64'",
 ]
+# Parler-TTS / AudioTools and pyannote have conflicting protobuf constraints.
+# SentencePiece generated protobuf code requires runtime >=7.36.1.
+# Override transitive constraints to maintain a consistent runtime.
+override-dependencies = [
+    "protobuf>=7.36.1,<8",
+    "transformers==4.49.0",
+]
+
+[tool.uv.sources]
+parler-tts = { git = "https://github.com/huggingface/parler-tts.git" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

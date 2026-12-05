@@ -18,8 +18,8 @@ source:
 output:
   style: devanagari
   write_devanagari: true
-  # Roman Hinglish is opt-in. The default keeps Devanagari because Kokoro's
-  # Hindi voices pronounce it more accurately than transliterated Latin text.
+  # Roman Hinglish is opt-in. The default keeps Devanagari because the TTS
+  # model handles it more accurately than transliterated Latin text.
   write_roman: false
   formats:
     srt: true
@@ -141,22 +141,23 @@ hinglish:
     how: kaise
 
 tts:
-  backend: kokoro
+  backend: indic_parler
   no_voice_cloning: true
-  lang_code: h
-  sample_rate_hz: 24000
+  model: ai4bharat/indic-parler-tts
+  sample_rate_hz: 44100
   speed: 1.0
-  # Diarized speakers are mapped to preset voices in the reviewer.
-  voice_arsenal:
-    hf_alpha: female_warm
-    hf_beta: female_bright
-    hm_omega: male_deep
-    hm_psi: male_soft
+  # Single preset voice for all speakers (no voice cloning).
+  voice: Divya
+  # Expressive description prompt parameters used by Indic Parler-TTS.
+  expressivity: very expressive and animated
+  pace: moderate
+  pitch: slightly high
+  environment: close-sounding with minimal background noise
   speaker_voice_map:
-    SPEAKER_00: hf_alpha
-    SPEAKER_01: hm_omega
-    SPEAKER_02: hf_beta
-    SPEAKER_03: hm_psi
+    SPEAKER_00: Divya
+    SPEAKER_01: Divya
+    SPEAKER_02: Divya
+    SPEAKER_03: Divya
 
 timing:
   min_speed: 0.82

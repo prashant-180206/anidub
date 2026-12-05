@@ -77,7 +77,7 @@ def check_env() -> None:
             hint = (
                 "optional - ffmpeg atempo is used instead"
                 if tool == "rubberband"
-                else "optional - only needed by some Kokoro G2P backends"
+                else "optional - not required for Indic Parler-TTS"
             )
         else:
             hint = f"missing - sudo apt-get install -y {tool}"
@@ -95,7 +95,7 @@ def check_env() -> None:
         "translate-toolkit": ("IndicTransToolkit",),
         "transliterate": ("indic_transliteration",),
         "transliterate-ai4bharat": ("ai4bharat_transliteration",),
-        "tts": ("kokoro", "misaki"),
+        "tts": ("parler_tts", "transformers", "torch"),
         "ui": ("gradio",),
     }
     console.rule("[bold cyan]Optional extras[/bold cyan]")

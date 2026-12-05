@@ -42,7 +42,7 @@ uv sync --extra separate       # Demucs v4 primary + ONNX MDX-Net fallback
 uv sync --extra diarize        # pyannote community-1 (needs HF_TOKEN)
 uv sync --extra translate      # transformers + IndicTrans2 (Windows-safe)
 uv sync --extra transliterate  # optional Roman Hinglish subtitles
-uv sync --extra tts            # Kokoro preset voices
+uv sync --extra tts            # Indic Parler-TTS preset voice (transformers/torch)
 uv sync --extra ui             # Gradio reviewer
 uv sync --extra align          # optional WhisperX alignment (unused by default)
 uv sync --extra separate-demucs # Demucs only (already included in `separate`)
@@ -68,7 +68,7 @@ uv sync --extra transliterate-ai4bharat   # IndicXlit romanizer (pulls fairseq)
 ```
 
 The default translation path uses the tokenizer bundled with IndicTrans2. It keeps
-the Hindi text in **Devanagari**, which is what Kokoro's Hindi voices pronounce
+the Hindi text in **Devanagari**, which the Indic Parler-TTS Hindi voice model pronounces well
 most accurately, so `indic-transliteration` is only needed when you opt into
 Roman subtitles with `output.write_roman: true`.
 
@@ -128,7 +128,7 @@ Byte-level tqdm progress bars are forced on even when output is redirected to a 
 - **FFmpeg**: `uv sync --extra audio` installs a bundled binary via `imageio-ffmpeg`. No system install needed.
 - **ffprobe**: optional; `anidub probe` falls back to parsing `ffmpeg -i`.
 - **rubberband**: optional; on Windows the pipeline uses FFmpeg `atempo` instead.
-- **espeak-ng**: optional; needed only by some Kokoro Hindi G2P backends.
+- **espeak-ng**: optional; not required for the Indic Parler-TTS backend.
 
 ## Quick start
 
@@ -184,8 +184,8 @@ Stages are cached, so changing translation does not repeat separation or ASR. `-
 
 ## Translation and voice text
 
-IndicTrans2 writes Hindi in **Devanagari** and that is the text sent to Kokoro.
-Kokoro's Hindi G2P phonemises Devanagari directly; transliterating it to Latin
+IndicTrans2 writes Hindi in **Devanagari** and that is the text sent to the TTS model.
+Indic Parler-TTS handles Hindi Devanagari well; the Roman Hinglish path is
 first loses distinctions and produces words like `kyA Apa` / `maiMne`, which the
 voice mispronounces. The pipeline therefore does **not** transliterate by
 default.
@@ -200,12 +200,7 @@ audio instead of reusing the old WAV.
 
 ## Voice policy
 
-No voice cloning. Each diarized speaker maps to one preset Kokoro voice from `tts.speaker_voice_map`:
-
-- `hf_alpha` — female warm
-- `hf_beta` — female bright
-- `hm_omega` — male deep
-- `hm_psi` — male soft
+No voice cloning. All diarized speakers use one preset Indic Parler-TTS voice (`tts.voice`, default `Divya`) with an expressive description prompt. `tts.speaker_voice_map` can still map speakers to specific voice names if desired.
 
 ## NPU / GPU status
 

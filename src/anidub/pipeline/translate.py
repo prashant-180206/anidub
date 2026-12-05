@@ -1,7 +1,7 @@
 """English -> Hindi translation stage.
 
 Phase 2: IndicTrans2 200M via Hugging Face/ONNX-friendly transformers. Output
-stays in Devanagari, which is what the Kokoro Hindi voices pronounce best.
+stays in Devanagari, which the TTS stage consumes directly.
 Roman Hinglish transliteration is optional (``output.write_roman``) for
 subtitle-only workflows. All model imports are lazy so the pure text helpers
 stay usable on a minimal install.

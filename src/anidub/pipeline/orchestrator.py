@@ -27,7 +27,7 @@ STAGES: list[tuple[str, str]] = [
     ("merge", "implemented - local word-to-line grouping"),
     ("translate", "implemented - IndicTrans2 Hindi (Devanagari)"),
     ("hinglish", "implemented - Hindi SRT/ASS/JSON writers"),
-    ("tts", "implemented - Kokoro preset voices, no cloning"),
+    ("tts", "implemented - Indic Parler-TTS preset voice, no cloning"),
     ("timing", "implemented - rubberband/atempo duration fit"),
     ("mix", "implemented - BGM duck + loudnorm + mux"),
     ("subtitles", "implemented - English SRT/ASS/JSON writers"),
@@ -175,13 +175,21 @@ def _run_translation(
 ) -> None:
     stage_start = time.monotonic()
     hinglish_json = workspace / "lines.hinglish.json"
-    if force or not hinglish_json.exists():
+    needs_translate = force or not hinglish_json.exists()
+    if not needs_translate:
+        translation = load_translation_cache(hinglish_json, lines)
+        # A previous run may have cached empty/failed translations; redo so TTS
+        # gets Hindi text instead of silently falling back to English.
+        if lines and not any(line.text_hi_dev for line in lines):
+            warnings.append("Cached translation has no Hindi text; re-running translation.")
+            needs_translate = True
+        else:
+            warnings.extend(translation.warnings)
+
+    if needs_translate:
         translation = translate_lines(lines, config)
         warnings.extend(translation.warnings)
         write_json(hinglish_json, translation.to_dict())
-    else:
-        translation = load_translation_cache(hinglish_json, lines)
-        warnings.extend(translation.warnings)
 
     srt_path = workspace / "lines.hinglish.srt"
     style = str(get(config, "output.style", "devanagari"))
@@ -286,13 +294,28 @@ def run_pipeline(
             timings=timings,
         )
         completed.extend(("translate", "hinglish"))
+    elif 3 in phases:
+        # TTS needs translated Hindi text; load it if phase 2 was not requested.
+        hinglish_json = workspace / "lines.hinglish.json"
+        if hinglish_json.exists():
+            translation = load_translation_cache(hinglish_json, lines)
+            warnings.extend(translation.warnings)
+            artifacts.setdefault("hinglish_json", str(hinglish_json))
+        else:
+            warnings.append(
+                "Phase 3 needs translated Hindi text; include phase 2 (e.g. --phases 1,2,3,4)."
+            )
 
     dub_wav: Path | None = None
     dub_changed = False
     if 3 in phases:
-        if not any(line.text_hi_dev or line.text_hi_roman for line in lines):
+        if not any((line.text_hi_dev or "").strip() for line in lines):
             warnings.append(
-                "Phase 3 needs Hindi text; run with phases [1,2,3] to translate first."
+                "Phase 3 needs Hindi translation (text_hi_dev). Re-run with phases including 2."
+            )
+        if not any(spoken_text(line).strip() for line in lines):
+            warnings.append(
+                "Phase 3 needs translated text to speak; no translated text found in lines."
             )
         else:
             dub_wav, dub_changed = _run_dub(
@@ -304,9 +327,18 @@ def run_pipeline(
                 artifacts=artifacts,
                 timings=timings,
             )
-            completed.extend(("tts", "timing"))
+            if dub_wav is not None:
+                completed.extend(("tts", "timing"))
+            else:
+                warnings.append("Phase 3 produced no dub audio; check TTS deps/model access (HF_TOKEN).")
 
     if 4 in phases:
+        if dub_wav is None:
+            # Allow reruns where phase 3 audio already exists on disk.
+            existing_dub = workspace / "dub_only.wav"
+            if existing_dub.exists():
+                dub_wav = existing_dub
+                artifacts.setdefault("dub_wav", str(dub_wav.resolve()))
         if dub_wav is None:
             warnings.append("Phase 4 needs a dub track; run with phases [1,2,3,4].")
         else:
@@ -314,15 +346,11 @@ def run_pipeline(
             final_path = workspace / "final.mp4"
             source_wav_path = workspace / "source.wav"
             bg_for_mix = separation.bg
-            if (
-                bg_for_mix is None
-                and get(config, "separation.fallback_bgm_from_source", True)
-                and source_wav_path.exists()
-            ):
-                bg_for_mix = source_wav_path
+            if bg_for_mix is None:
+                # Do NOT fall back to source.wav as BGM bed: it contains original
+                # dialogue and would bleed the source voice under the dub.
                 warnings.append(
-                    "No separated BGM stem; using the source audio as a quiet bed "
-                    "(original dialogue may bleed through)."
+                    "No separated BGM stem; mixing dub without background bed."
                 )
 
             if force or dub_changed or not final_path.exists():
