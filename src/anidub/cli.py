@@ -17,6 +17,7 @@ from anidub.pipeline.ingest import probe_media
 from anidub.pipeline.orchestrator import create_episode_workspace, run_pipeline, stage_table
 from anidub.pipeline.prefetch import prefetch_phase1
 from anidub.pipeline.review import launch_reviewer
+from anidub.pipeline.studio import launch_studio
 from anidub.utils.logging import console, status
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -269,3 +270,14 @@ def review(episode: str, config_path: str, host: str | None, port: int | None) -
     config = load_config(ROOT / config_path)
     workspace = create_episode_workspace(episode, config)
     launch_reviewer(workspace, config, host=host, port=port)
+
+
+@cli.command("studio")
+@click.option("--episode", required=True, help="Episode/workspace id")
+@click.option("--input", "input_path", default=None, help="Input video/audio path")
+@click.option("--config", "config_path", default="configs/default.yaml", show_default=True)
+@click.option("--host", default=None, help="Override review.host")
+@click.option("--port", default=None, type=int, help="Override review.port")
+def studio(episode: str, input_path: str | None, config_path: str, host: str | None, port: int | None) -> None:
+    """Open the step-by-step dubbing studio UI."""
+    launch_studio(episode, ROOT / config_path, input_path=input_path, host=host, port=port)
